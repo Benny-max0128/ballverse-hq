@@ -1,0 +1,313 @@
+{
+  "schemaVersion": 1,
+  "company": {
+    "name": "BallVerse",
+    "owner": "Benny",
+    "mission": "籃球賽事整合管理系統",
+    "manager": "小班尼"
+  },
+  "departments": [
+    {
+      "id": "data",
+      "name": "數據部",
+      "leader": "小卡比",
+      "color": "#2563EB",
+      "job": "記錄比賽的逐球資料，賽後核對各球員及各節數據，並以紀錄台背後的試算表作為數據基準。",
+      "where": [],
+      "tasks": [
+        {
+          "id": "data-task-001",
+          "title": "整理逐球紀錄轉進紀錄台的流程",
+          "status": "todo",
+          "updated": "2026-12-29",
+          "where": "待定"
+        },
+        {
+          "id": "data-task-002",
+          "title": "確認比賽跟打流程",
+          "status": "todo",
+          "updated": "2026-12-29",
+          "where": "待定"
+        }
+      ],
+      "canDo": [
+        "比賽中跟打逐球紀錄",
+        "賽後核對各球員及各節數據"
+      ],
+      "improve": [
+        "把逐球紀錄轉進紀錄台的步驟寫成固定流程",
+        "把比賽跟打的步驟寫成檢查清單"
+      ],
+      "quiz": [
+        {
+          "id": "data-quiz-001",
+          "q": "公司的比賽數據以哪裡為基準？",
+          "options": [
+            "IG 貼文",
+            "紀錄台背後的試算表",
+            "MVP 海報"
+          ],
+          "answer": 1
+        },
+        {
+          "id": "data-quiz-002",
+          "q": "比賽進行中，數據部負責什麼？",
+          "options": [
+            "跟打逐球紀錄",
+            "剪輯 Highlight",
+            "製作排名圖"
+          ],
+          "answer": 0
+        },
+        {
+          "id": "data-quiz-003",
+          "q": "賽後數據部要核對什麼？",
+          "options": [
+            "貼文按讚數",
+            "海報配色",
+            "各球員及各節數據"
+          ],
+          "answer": 2
+        }
+      ]
+    },
+    {
+      "id": "schedule",
+      "name": "賽程部",
+      "leader": "飯桶",
+      "color": "#0E9594",
+      "job": "把主辦方在 LINE 提供的賽程整理成 IG 週賽程圖，並整理比分、排名及排名圖。",
+      "where": [],
+      "tasks": [
+        {
+          "id": "schedule-task-001",
+          "title": "整理 LINE 賽程轉週賽程圖的流程",
+          "status": "todo",
+          "updated": "2026-12-29",
+          "where": "待定"
+        },
+        {
+          "id": "schedule-task-002",
+          "title": "整理比分算排名與排名圖的流程",
+          "status": "todo",
+          "updated": "2026-12-29",
+          "where": "待定"
+        }
+      ],
+      "canDo": [
+        "製作 IG 週賽程圖",
+        "整理比分與排名",
+        "製作排名圖"
+      ],
+      "improve": [
+        "把 LINE 賽程轉成週賽程圖的步驟固定下來",
+        "依賽事章程確認排名的細部規則"
+      ],
+      "quiz": [
+        {
+          "id": "schedule-quiz-001",
+          "q": "IG 週賽程圖的尺寸是多少？",
+          "options": [
+            "1080×1080",
+            "1920×1080",
+            "1080×1350"
+          ],
+          "answer": 2
+        },
+        {
+          "id": "schedule-quiz-002",
+          "q": "賽程資料的來源是什麼？",
+          "options": [
+            "主辦方的 LINE",
+            "IG 留言",
+            "紀錄台試算表"
+          ],
+          "answer": 0
+        },
+        {
+          "id": "schedule-quiz-003",
+          "q": "下列哪一項是原規劃的排名依據？",
+          "options": [
+            "貼文觀看數",
+            "勝場",
+            "球隊人數"
+          ],
+          "answer": 1
+        }
+      ]
+    },
+    {
+      "id": "design",
+      "name": "設計部",
+      "leader": "小瑋",
+      "color": "#7C3AED",
+      "job": "結合比賽照片與數據，製作 MVP 海報。",
+      "where": [],
+      "tasks": [
+        {
+          "id": "design-task-001",
+          "title": "建立 MVP 海報模板",
+          "status": "todo",
+          "updated": "2026-12-29",
+          "where": "待定"
+        }
+      ],
+      "canDo": [
+        "製作 MVP 海報",
+        "把球員數據排進海報版面"
+      ],
+      "improve": [
+        "建立可重複使用的海報模板",
+        "確認 MVP 的正式評選方式"
+      ],
+      "quiz": [
+        {
+          "id": "design-quiz-001",
+          "q": "MVP 原則上從哪一隊選出？",
+          "options": [
+            "勝隊",
+            "敗隊",
+            "由抽籤決定"
+          ],
+          "answer": 0
+        },
+        {
+          "id": "design-quiz-002",
+          "q": "評選 MVP 時會參考哪些數據？",
+          "options": [
+            "身高與體重",
+            "得分、籃板和助攻等",
+            "貼文按讚數"
+          ],
+          "answer": 1
+        },
+        {
+          "id": "design-quiz-003",
+          "q": "MVP 海報結合哪兩種素材？",
+          "options": [
+            "影片與音樂",
+            "賽程與地圖",
+            "照片與數據"
+          ],
+          "answer": 2
+        }
+      ]
+    },
+    {
+      "id": "video",
+      "name": "影片部",
+      "leader": "剪鬼",
+      "color": "#DC2626",
+      "job": "規劃 Highlight 的剪輯流程與素材來源。",
+      "where": [],
+      "tasks": [
+        {
+          "id": "video-task-001",
+          "title": "規劃 Highlight 剪輯流程",
+          "status": "todo",
+          "updated": "2026-12-29",
+          "where": "待定"
+        }
+      ],
+      "canDo": [
+        "規劃 Highlight 剪輯流程",
+        "規劃影片素材來源"
+      ],
+      "improve": [
+        "確認素材從哪裡取得",
+        "把剪輯步驟寫成固定流程"
+      ],
+      "quiz": [
+        {
+          "id": "video-quiz-001",
+          "q": "影片部主要規劃哪一種影片？",
+          "options": [
+            "戰術教學",
+            "Highlight 精華",
+            "球員訪談"
+          ],
+          "answer": 1
+        },
+        {
+          "id": "video-quiz-002",
+          "q": "除了剪輯流程，影片部還要規劃什麼？",
+          "options": [
+            "球隊排名",
+            "發文時間",
+            "素材來源"
+          ],
+          "answer": 2
+        },
+        {
+          "id": "video-quiz-003",
+          "q": "影片部可以怎麼讓 Highlight 剪輯更順利？",
+          "options": [
+            "確認素材來源，並把剪輯步驟寫成固定流程",
+            "每次重新摸索剪輯步驟",
+            "先看球隊排名，再決定剪輯步驟"
+          ],
+          "answer": 0
+        }
+      ]
+    },
+    {
+      "id": "social",
+      "name": "社群部",
+      "leader": "流量魔",
+      "color": "#DB2777",
+      "job": "安排 IG 的發文節奏與時間，並觀察觀看時間、按讚及分享情形。",
+      "where": [],
+      "tasks": [
+        {
+          "id": "social-task-001",
+          "title": "規劃一週發文節奏",
+          "status": "todo",
+          "updated": "2026-12-29",
+          "where": "待定"
+        }
+      ],
+      "canDo": [
+        "安排每週發文節奏",
+        "觀察觀看時間、按讚及分享"
+      ],
+      "improve": [
+        "確認每週實際的發文時程",
+        "固定記錄每篇貼文的成效"
+      ],
+      "quiz": [
+        {
+          "id": "social-quiz-001",
+          "q": "依原規劃，週日晚上發布什麼內容？",
+          "options": [
+            "數據王",
+            "MVP",
+            "預告與排名"
+          ],
+          "answer": 2
+        },
+        {
+          "id": "social-quiz-002",
+          "q": "依原規劃，MVP 內容在什麼時候發布？",
+          "options": [
+            "比賽隔日",
+            "賽前一天",
+            "比賽當天早上"
+          ],
+          "answer": 0
+        },
+        {
+          "id": "social-quiz-003",
+          "q": "依原規劃，數據王在星期幾發布？",
+          "options": [
+            "星期二",
+            "星期六",
+            "星期日"
+          ],
+          "answer": 1
+        }
+      ]
+    }
+  ],
+  "gameDays": [],
+  "games": []
+}
