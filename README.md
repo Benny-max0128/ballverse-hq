@@ -4,12 +4,14 @@
 
 ## 目前階段
 
-第 1 階段：以純文字網頁呈現公司、五部門與任務，並建立資料檢查與部署流程。目前還沒有 3D 遊戲，網站也尚未部署。最新狀態見 [PROGRESS.md](PROGRESS.md)。
+第 1 階段：以純文字網頁呈現公司、五部門與任務，並建立資料檢查與部署流程。目前還沒有 3D 遊戲。最新狀態見 [PROGRESS.md](PROGRESS.md)。
+
+**網址：** https://benny-max0128.github.io/ballverse-hq/
 
 ## 預計技術
 
 - Vite、原生 JavaScript、Three.js、Web Audio API
-- 靜態網站，預計部署於 GitHub Pages，最終階段加入 PWA
+- 靜態網站，部署於 GitHub Pages，最終階段加入 PWA
 - 主要使用環境為 iPhone Safari 直式，同時支援電腦瀏覽器
 
 ## 本機執行
