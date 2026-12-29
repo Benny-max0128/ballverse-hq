@@ -1,0 +1,169 @@
+// 第 2 階段畫面：3D 總部＋浮動名牌＋文字版切換；3D 無法使用時自動改用文字版。
+import { createScene } from '../scene/createScene.js';
+import { ROOMS } from '../scene/layout.js';
+import { getRoomSignContent } from '../scene/signContent.js';
+import { renderCompany } from './renderCompany.js';
+import { preferredLabelModes } from './labelLayout.js';
+import { createRoomLabels } from './roomLabels.js';
+
+const UNAVAILABLE = '這個裝置或瀏覽器無法顯示 3D 畫面，已改用文字版。';
+const CONTEXT_LOST = '3D 畫面暫時中斷，已改用文字版。重新整理頁面可再試一次。';
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function readSafeArea() {
+  const probe = el('div', 'safe-area-probe');
+  document.body.append(probe);
+  const style = getComputedStyle(probe);
+  const value = (name) => parseFloat(style[name]) || 0;
+  const result = { top: value('paddingTop'), right: value('paddingRight'), bottom: value('paddingBottom'), left: value('paddingLeft') };
+  probe.remove();
+  return result;
+}
+
+export async function mountHeadquarters(root, data, { debug = false, timings = {}, buildId = 'local' } = {}) {
+  root.classList.add('is-hq');
+  const shell = el('div', 'hq');
+  const stage = el('div', 'hq-stage');
+  const leaders = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  leaders.classList.add('hq-leaders');
+  leaders.setAttribute('aria-hidden', 'true');
+  const labelLayer = el('div', 'hq-labels');
+  const bar = el('header', 'hq-bar');
+  const title = el('h1', 'hq-title', `${data.company.name} 總部`);
+  const toggle = el('button', 'hq-button', '文字版');
+  toggle.type = 'button';
+  bar.append(title, toggle);
+
+  const textView = el('section', 'text-view');
+  textView.hidden = true;
+  textView.tabIndex = -1;
+  textView.setAttribute('aria-label', '文字版');
+  const textBar = el('div', 'text-view-bar');
+  const back = el('button', 'hq-button', '返回 3D 畫面');
+  back.type = 'button';
+  const notice = el('p', 'text-view-notice');
+  notice.hidden = true;
+  notice.setAttribute('role', 'status');
+  textBar.append(back);
+  const textBody = el('div', 'page');
+  textView.append(textBar, notice, textBody);
+  renderCompany(textBody, data);
+
+  shell.append(stage, leaders, labelLayer, bar, textView);
+  root.replaceChildren(shell);
+
+  let scene = null;
+  let labels = null;
+  let perf = null;
+
+  function showText(message = '', canReturn = true) {
+    textView.hidden = false;
+    shell.classList.add('is-text');
+    back.hidden = !canReturn;
+    notice.hidden = !message;
+    notice.textContent = message;
+    textView.scrollTop = 0;
+    (canReturn ? back : textView).focus?.();
+  }
+
+  function showScene() {
+    textView.hidden = true;
+    shell.classList.remove('is-text');
+    toggle.focus();
+    scheduleLayout();
+  }
+
+  toggle.addEventListener('click', () => showText());
+  back.addEventListener('click', showScene);
+
+  try {
+    scene = await createScene({
+      container: stage,
+      data,
+      onContextLost: () => showText(CONTEXT_LOST, false),
+      onRender: () => perf?.onRender(),
+    });
+  } catch (error) {
+    console.error(error);
+    bar.hidden = true;
+    showText(UNAVAILABLE, false);
+    return { mode: 'text' };
+  }
+
+  labels = createRoomLabels(labelLayer, leaders, getRoomSignContent(data), ROOMS.map((room) => room.id));
+
+  function layout() {
+    if (!scene || !textView.hidden) return;
+    const width = stage.clientWidth;
+    const height = stage.clientHeight;
+    const safe = readSafeArea();
+    const barBottom = bar.getBoundingClientRect().bottom;
+    const insets = {
+      top: barBottom + 8,
+      right: 12 + safe.right,
+      bottom: 12 + safe.bottom,
+      left: 12 + safe.left,
+    };
+    scene.resize(width, height, insets);
+    if (scene.focus) {
+      labels.setVisible(false);
+      return;
+    }
+    labels.setVisible(true);
+    labels.update({
+      anchors: scene.projectAnchors(),
+      viewport: { width, height },
+      protectedRects: [
+        ...scene.mainPropRects(),
+        { x: 0, y: 0, w: width, h: barBottom + 2 },
+        ...[...shell.querySelectorAll('.perf-panel')].map((node) => {
+          const r = node.getBoundingClientRect();
+          return { x: r.x, y: r.y, w: r.width, h: r.height };
+        }),
+      ],
+      rooms: scene.roomPolygons(),
+      modes: preferredLabelModes({ width, height }),
+    });
+  }
+
+  let pending = 0;
+  function scheduleLayout() {
+    if (!pending) pending = requestAnimationFrame(() => { pending = 0; layout(); });
+  }
+  window.addEventListener('resize', scheduleLayout);
+  window.visualViewport?.addEventListener('resize', scheduleLayout);
+  window.addEventListener('orientationchange', scheduleLayout);
+  new ResizeObserver(scheduleLayout).observe(stage);
+  layout();
+
+  if (debug) {
+    const { createPerfMonitor } = await import('../scene/perfMonitor.js');
+    perf = createPerfMonitor(shell, scene, { buildId, timings });
+    window.__ballverse = {
+      scene,
+      layout,
+      labels: () => labels.lastResult,
+      labelRects: () => [...labelLayer.children].map((node) => {
+        const r = node.getBoundingClientRect();
+        const name = node.querySelector('.room-label-name');
+        return {
+          id: node.dataset.room, x: r.x, y: r.y, w: r.width, h: r.height,
+          compact: node.classList.contains('is-compact'),
+          nameSize: parseFloat(getComputedStyle(name).fontSize),
+          leaderVisible: getComputedStyle(node.querySelector('.room-label-leader')).display !== 'none',
+        };
+      }),
+      mainPropRects: () => scene.mainPropRects(),
+      roomPolygons: () => scene.roomPolygons(),
+      focusRoom: (id) => { scene.focusRoom(id); layout(); },
+      perf,
+    };
+  }
+  return { mode: '3d', scene };
+}
