@@ -1,13 +1,14 @@
 // 建築本體：地基、地板、牆、門框、入口與室外球場。
 import * as THREE from 'three';
-import { box, cyl, ball, glow, mat, plane, textured } from './kit.js';
+import { box, cyl, ball, glow, mat, plane, soft, textured } from './kit.js';
 import {
-  AREAS, BUILDING, COURT, ENTRANCE, ROOMS, WALL, getDoorPosts, getWalls,
+  AREAS, BUILDING, COURT, COURT_BORDER, DIORAMA, ENTRANCE, GROUND, HEDGES, PATH, RAMP, RAMP_CURBS, ROOMS, TREES, WALL,
+  getDoorPosts, getWalls,
 } from './layout.js';
 import { COLORS, FLOORS } from './theme.js';
 import { entranceTexture, planksTexture, tilesTexture } from './textures.js';
 
-const FLOOR_Y = 0.02;
+const FLOOR_Y = GROUND.floor;
 
 function floorMaterial(kind, cache) {
   const spec = FLOORS[kind];
@@ -96,26 +97,63 @@ function buildEntrance(group, data) {
 function buildOutdoor(group) {
   const { x1, z1, x2, z2 } = COURT;
   // 草地底座：做成有厚度的模型台，畫面邊緣看起來是刻意的立體透視模型
-  const base = { x1: -7, z1: -7, x2: BUILDING.width + 7, z2: z2 + 5 };
+  const base = DIORAMA;
   const bw = base.x2 - base.x1;
   const bd = base.z2 - base.z1;
   const bx = (base.x1 + base.x2) / 2;
   const bz = (base.z1 + base.z2) / 2;
-  box(group, bw, 0.25, bd, COLORS.ground, bx, -0.56, bz, { cast: false });
+  box(group, bw, 0.25, bd, COLORS.ground, bx, GROUND.grass - 0.25, bz, { cast: false });
   box(group, bw - 0.1, 1.1, bd - 0.1, COLORS.soil, bx, -1.66, bz, { cast: false });
   box(group, bw + 0.04, 0.06, bd + 0.04, COLORS.groundDark, bx, -0.62, bz, { cast: false });
   // 主入口到球場的步道
-  const pathFrom = BUILDING.depth + 0.6;
-  box(group, ENTRANCE.to - ENTRANCE.from + 0.6, 0.05, z1 - 0.6 - pathFrom + 0.2, COLORS.path, (ENTRANCE.from + ENTRANCE.to) / 2, -0.3, (pathFrom + z1 - 0.6) / 2, { cast: false });
+  box(group, PATH.x2 - PATH.x1, 0.05, PATH.z2 - PATH.z1 + 0.2, COLORS.path, (PATH.x1 + PATH.x2) / 2, GROUND.path - 0.05, (PATH.z1 + PATH.z2) / 2, { cast: false });
+  buildRamp(group);
 
   // 球場地面與外框
-  box(group, x2 - x1 + 1.2, 0.08, z2 - z1 + 1.2, COLORS.courtEdge, (x1 + x2) / 2, -0.3, (z1 + z2) / 2, { cast: false });
-  box(group, x2 - x1, 0.1, z2 - z1, COLORS.court, (x1 + x2) / 2, -0.28, (z1 + z2) / 2, { cast: false });
+  const b = COURT_BORDER;
+  box(group, x2 - x1 + 2 * b, 0.08, z2 - z1 + 2 * b, COLORS.courtEdge, (x1 + x2) / 2, GROUND.courtEdge - 0.08, (z1 + z2) / 2, { cast: false });
+  box(group, x2 - x1, 0.1, z2 - z1, COLORS.court, (x1 + x2) / 2, GROUND.court - 0.1, (z1 + z2) / 2, { cast: false });
   buildCourtLines(group);
 
-  // 周邊樹木
-  const trees = [[-3, 3], [-3.5, 13], [-3, 23], [35, 4], [35.5, 15], [35, 25], [5, 31], [27, 31], [5.5, 39], [26.5, 38], [24, 45], [8, 45.5], [12, -3.5], [24, -3]];
-  trees.forEach(([x, z], i) => tree(group, x, z, 0.85 + (i % 3) * 0.15));
+  // 周邊樹木與標示「建築後方不開放」的矮樹籬
+  for (const t of TREES) tree(group, t.x, t.z, t.s);
+  for (const hedge of HEDGES) buildHedge(group, hedge);
+}
+
+/** 主入口緩坡：三角柱，頂面從地基頂面平順降到步道；兩側矮緣石。 */
+function buildRamp(group) {
+  const { x1, x2, z1, z2, top, bottom } = RAMP;
+  const A = [x1, top, z1];
+  const B = [x2, top, z1];
+  const C = [x1, bottom, z2];
+  const D = [x2, bottom, z2];
+  const E = [x1, bottom, z1];
+  const F = [x2, bottom, z1];
+  const faces = [A, C, D, A, D, B, A, B, F, A, F, E, A, E, C, B, D, F];
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(faces.flat(), 3));
+  geometry.computeVertexNormals();
+  const ramp = new THREE.Mesh(geometry, mat(COLORS.ramp));
+  ramp.receiveShadow = true;
+  group.add(ramp);
+  for (const curb of RAMP_CURBS) {
+    const [cx1, cz1, cx2, cz2] = curb.rect;
+    box(group, cx2 - cx1, curb.h, cz2 - cz1, COLORS.curb, (cx1 + cx2) / 2, GROUND.grass, (cz1 + cz2) / 2);
+  }
+}
+
+/** 矮樹籬：圓角綠色長條＋頂部一排低面數樹叢。 */
+function buildHedge(group, { rect: [x1, z1, x2, z2], h }) {
+  const w = x2 - x1;
+  const d = z2 - z1;
+  const cx = (x1 + x2) / 2;
+  const cz = (z1 + z2) / 2;
+  soft(group, w, h, d, COLORS.hedge, cx, GROUND.grass, cz, 0.18);
+  const count = Math.max(2, Math.round(w / 0.8));
+  for (let i = 0; i < count; i += 1) {
+    const x = x1 + ((i + 0.5) * w) / count;
+    ball(group, 0.3 + (i % 2) * 0.05, i % 2 ? COLORS.hedgeLight : COLORS.hedge, x, GROUND.grass + h - 0.02, cz, 0);
+  }
 }
 
 /**

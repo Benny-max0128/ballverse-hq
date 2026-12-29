@@ -18,7 +18,7 @@ export const WALL = {
 
 export const DOOR_WIDTH = 2;
 export const DOOR_CLEARANCE = 2; // 門內側淨空的深度
-export const CHARACTER_RADIUS = 0.45; // 第 3 階段球球的預定碰撞半徑
+export const CHARACTER_RADIUS = 0.45; // 球球的碰撞半徑
 export const BOSS_ROOM_ID = 'boss';
 
 /** 主入口位於南側外牆。 */
@@ -184,6 +184,61 @@ export const STRUCTURES = [
   { id: 'entrance-pillar-east', prop: 'pillar', type: 'solid', rect: [17, 26, 17.4, 26.4], face: 'S', h: 2.4 },
 ];
 
+/**
+ * 各種地面頂面的高度（y）。場景、碰撞與球球站立的高度共用這份數字。
+ * 室內地板比草地高約 0.3 m，只有主入口的緩坡能上下。
+ */
+export const GROUND = {
+  floor: 0.02,
+  plinth: 0,
+  path: -0.25,
+  courtEdge: -0.22,
+  court: -0.18,
+  grass: -0.31,
+};
+
+/** 建築地基（比外牆多出 0.6 m 的一圈）。 */
+export const PLINTH = { x1: -0.6, z1: -0.6, x2: BUILDING.width + 0.6, z2: BUILDING.depth + 0.6 };
+
+/** 整個草地模型台；角色離邊緣至少 EDGE_MARGIN，不會走出模型台。 */
+export const DIORAMA = { x1: -7, z1: -7, x2: BUILDING.width + 7, z2: COURT.z2 + 5 };
+export const EDGE_MARGIN = 0.6;
+
+/** 球場地面外的綠色外框寬度。 */
+export const COURT_BORDER = 0.6;
+
+/** 主入口到球場的步道。 */
+export const PATH = { x1: ENTRANCE.from - 0.3, x2: ENTRANCE.to + 0.3, z1: PLINTH.z2, z2: COURT.z1 - COURT_BORDER };
+
+/** 主入口緩坡：從地基頂面平順降到步道，兩側有矮緣石。 */
+export const RAMP = { x1: PATH.x1, x2: PATH.x2, z1: PLINTH.z2, z2: PLINTH.z2 + 1, top: GROUND.plinth, bottom: GROUND.path };
+export const RAMP_CURBS = [
+  { id: 'ramp-curb-west', rect: [RAMP.x1 - 0.2, RAMP.z1, RAMP.x1, RAMP.z2], h: 0.36 },
+  { id: 'ramp-curb-east', rect: [RAMP.x2, RAMP.z1, RAMP.x2 + 0.2, RAMP.z2], h: 0.36 },
+];
+
+/**
+ * 建築西南角、東南角的矮樹籬：標示室外只開放前院與球場，建築後方不開放
+ * （北、西側高牆會把球球完全擋住）。
+ */
+export const HEDGES = [
+  { id: 'hedge-southwest', rect: [DIORAMA.x1, PLINTH.z2, PLINTH.x1, PLINTH.z2 + 0.7], h: 0.75 },
+  { id: 'hedge-southeast', rect: [PLINTH.x2, PLINTH.z2, DIORAMA.x2, PLINTH.z2 + 0.7], h: 0.75 },
+];
+
+/**
+ * 周邊樹木（建築座標）。碰撞圓半徑依樹冠大小，球球不會鑽進樹冠裡。
+ * s 為大小比例。
+ */
+export const TREES = [
+  [-3, 3], [-3.5, 13], [-3, 23], [35, 4], [35.5, 15], [35, 25], [5, 31], [27, 31],
+  [5.5, 39], [26.5, 38], [24, 45], [8, 45.5], [12, -3.5], [24, -3],
+].map(([x, z], i) => ({ id: `tree-${i + 1}`, x, z, s: 0.85 + (i % 3) * 0.15 }));
+export const TREE_COLLISION_RADIUS = 0.8; // 乘上 s
+
+/** 球球一開始站的位置：大廳、主入口東側（總覽時不被入口門牌擋住），面向鏡頭。 */
+export const SPAWN = { x: 18.5, z: 23.6, yaw: Math.PI / 4 };
+
 /** 室外：球場與周邊設施（建築座標）。y 為設施底部高度（室外地面低於室內 0.2 m）。 */
 export const OUTDOOR = [
   // 籃框立柱在底線外 0.65 m；籃板、籃圈的位置由 props/outdoor.js 依此換算。
@@ -326,7 +381,7 @@ export function getPlacedItems() {
 }
 
 /**
- * 第 3 階段碰撞使用的阻擋矩形：牆、門框、大型家具、座位與設施。
+ * 建築內的阻擋矩形：牆、門框、大型家具、座位與設施。
  * @returns {{ id: string, rect: number[], h: number }[]}
  */
 export function getCollisionBoxes() {
@@ -340,6 +395,94 @@ export function getCollisionBoxes() {
     }
   }
   return boxes;
+}
+
+/**
+ * 地基的邊緣：比草地高 0.3 m，從外面上不去，只留主入口緩坡的缺口。
+ * 外牆外側一圈，與外牆一起把建築圍起來。
+ */
+export function getPlinthEdges() {
+  const t = WALL.exterior;
+  const { width: W, depth: D } = BUILDING;
+  const { x1, z1, x2, z2 } = PLINTH;
+  return [
+    { id: 'plinth-N', rect: [x1, z1, x2, -t], h: 0.3 },
+    { id: 'plinth-W', rect: [x1, -t, -t, z2], h: 0.3 },
+    { id: 'plinth-E', rect: [W + t, -t, x2, z2], h: 0.3 },
+    { id: 'plinth-S-west', rect: [-t, D + t, ENTRANCE.from, z2], h: 0.3 },
+    { id: 'plinth-S-east', rect: [ENTRANCE.to, D + t, W + t, z2], h: 0.3 },
+  ];
+}
+
+/** 模型台邊界：四面各一塊很厚的阻擋矩形，角色離模型台邊緣至少 EDGE_MARGIN。 */
+export function getBoundaryBoxes() {
+  const { x1, z1, x2, z2 } = DIORAMA;
+  const m = EDGE_MARGIN;
+  const far = 20;
+  return [
+    { id: 'edge-N', rect: [x1 - far, z1 - far, x2 + far, z1 + m], h: 0 },
+    { id: 'edge-S', rect: [x1 - far, z2 - m, x2 + far, z2 + far], h: 0 },
+    { id: 'edge-W', rect: [x1 - far, z1 - far, x1 + m, z2 + far], h: 0 },
+    { id: 'edge-E', rect: [x2 - m, z1 - far, x2 + far, z2 + far], h: 0 },
+  ];
+}
+
+/**
+ * 碰撞與點地尋路共用的全部障礙物：矩形（牆、家具、地基邊緣、樹籬、緣石、模型台邊界）與圓形（樹）。
+ * @returns {{ boxes: { id: string, rect: number[], h: number }[], circles: { id: string, x: number, z: number, r: number }[] }}
+ */
+export function getObstacles() {
+  return {
+    boxes: [
+      ...getCollisionBoxes(),
+      ...getPlinthEdges(),
+      ...RAMP_CURBS.map(({ id, rect, h }) => ({ id, rect, h })),
+      ...HEDGES.map(({ id, rect, h }) => ({ id, rect, h })),
+      ...getBoundaryBoxes(),
+    ],
+    circles: TREES.map(({ id, x, z, s }) => ({ id, x, z, r: TREE_COLLISION_RADIUS * s })),
+  };
+}
+
+const within = (x, z, x1, z1, x2, z2) => x >= x1 && x <= x2 && z >= z1 && z <= z2;
+
+/** 某一點地面頂面的高度，球球站在這個高度上。 */
+export function groundHeight(x, z) {
+  if (within(x, z, 0, 0, BUILDING.width, BUILDING.depth)) return GROUND.floor;
+  if (within(x, z, PLINTH.x1, PLINTH.z1, PLINTH.x2, PLINTH.z2)) return GROUND.plinth;
+  if (within(x, z, RAMP.x1, RAMP.z1, RAMP.x2, RAMP.z2)) {
+    const t = (z - RAMP.z1) / (RAMP.z2 - RAMP.z1);
+    return RAMP.top + (RAMP.bottom - RAMP.top) * t;
+  }
+  if (within(x, z, COURT.x1, COURT.z1, COURT.x2, COURT.z2)) return GROUND.court;
+  const b = COURT_BORDER;
+  if (within(x, z, COURT.x1 - b, COURT.z1 - b, COURT.x2 + b, COURT.z2 + b)) return GROUND.courtEdge;
+  if (within(x, z, PATH.x1, PATH.z1, PATH.x2, PATH.z2)) return GROUND.path;
+  return GROUND.grass;
+}
+
+/**
+ * 目前位置標籤用的區域。房間名稱讀 company.json，這裡只放走道、大廳與室外的名稱。
+ * 順序就是判斷順序：先房間，再走道、大廳，最後室外。
+ */
+export const ZONE_NAMES = {
+  'corridor-north': '北走道',
+  'corridor-west': '西走道',
+  'corridor-east': '東走道',
+  lobby: '大廳',
+  court: '室外球場',
+  yard: '前院',
+};
+
+/** @returns {{ id: string, kind: 'room' | 'corridor' | 'lobby' | 'court' | 'yard', rect: number[] }[]} */
+export function getZones() {
+  const b = COURT_BORDER;
+  return [
+    ...ROOMS.map((room) => ({ id: room.id, kind: 'room', rect: [room.x, room.z, room.x + room.w, room.z + room.d] })),
+    ...AREAS.map((area) => ({ id: area.id, kind: area.kind, rect: [area.x, area.z, area.x + area.w, area.z + area.d] })),
+    { id: 'court', kind: 'court', rect: [COURT.x1 - b, COURT.z1 - b, COURT.x2 + b, COURT.z2 + b] },
+    { id: 'yard', kind: 'yard', rect: [DIORAMA.x1, PLINTH.z2 - 0.4, DIORAMA.x2, DIORAMA.z2] },
+  ];
 }
 
 /** 招牌在南側矮牆上的位置（建築座標）。 */

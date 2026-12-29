@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ARM, BODY, HEADBAND, LEG, PALETTE, SHOE } from './ballDesign.js';
-import { paintBallTextures, paintBlobShadow } from './ballTexture.js';
+import { paintBallTextures, paintBlobShadow, paintHeadbandTexture } from './ballTexture.js';
 
 const R = BODY.radius;
 const BODY_BOTTOM = BODY.centerY - R;
@@ -60,32 +60,27 @@ function merge(parts) {
   return merged;
 }
 
-/** 頭帶：沿球面的厚環，邊緣圓潤，中間兩道較深的羅紋。 */
+/**
+ * 頭帶：貼著球面的薄布帶，上下緣像布料一樣柔和地收進球面，沒有凸起的硬邊。
+ * 顏色與羅紋來自 paintHeadbandTexture（u 繞一圈、v 從下緣到上緣）。
+ */
 function headbandGeometry() {
   const { fromLatitude: a, toLatitude: b, thickness: t, radialSegments } = HEADBAND;
   const rad = (deg) => (deg * Math.PI) / 180;
   const point = (latDeg, radius) => new THREE.Vector2(radius * Math.cos(rad(latDeg)), radius * Math.sin(rad(latDeg)));
-  const profile = [point(a, R - 0.006), point(a - 0.4, R + t * 0.55), point(a + 0.8, R + t * 0.92)];
-  const steps = 12;
-  for (let s = 1; s < steps; s += 1) profile.push(point(a + 0.8 + ((b - a - 1.6) * s) / steps, R + t));
-  profile.push(point(b - 0.8, R + t * 0.92), point(b + 0.4, R + t * 0.55), point(b, R - 0.006));
-  const geometry = new THREE.LatheGeometry(profile, radialSegments);
-  geometry.deleteAttribute('uv');
-  const base = new THREE.Color(PALETTE.headband);
-  const rib = new THREE.Color(PALETTE.headbandRib);
-  const positions = geometry.attributes.position;
-  const colors = new Float32Array(positions.count * 3);
-  const ribs = [a + (b - a) / 3, a + ((b - a) * 2) / 3];
-  for (let i = 0; i < positions.count; i += 1) {
-    const x = positions.getX(i);
-    const y = positions.getY(i);
-    const z = positions.getZ(i);
-    const lat = (Math.atan2(y, Math.hypot(x, z)) * 180) / Math.PI;
-    const c = ribs.some((r) => Math.abs(lat - r) < 0.9) ? rib : base;
-    colors.set([c.r, c.g, c.b], i * 3);
+  // 邊緣 2° 內用平滑曲線從球面內側升到全厚度
+  const edge = 2;
+  const profile = [];
+  const steps = 16;
+  for (let s = 0; s <= steps; s += 1) {
+    const lat = a + ((b - a) * s) / steps;
+    const d = Math.min(lat - a, b - lat) / edge;
+    const k = d >= 1 ? 1 : Math.sin((Math.PI / 2) * Math.max(0, d));
+    profile.push(point(lat, R - 0.003 + (t + 0.003) * k));
   }
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geometry.rotateX(rad(HEADBAND.tiltDeg)); // 前低後高
+  const geometry = new THREE.LatheGeometry(profile, radialSegments);
+  // 軸線頂端往後倒：正面升高、背面降低（繞 x 軸轉正角度會讓正面變低）
+  geometry.rotateX(-rad(HEADBAND.tiltDeg));
   return geometry;
 }
 
@@ -135,6 +130,10 @@ export function createBallModel({ textureSize = { width: 1024, height: 512 } } =
   };
   const bodyMaterial = new THREE.MeshLambertMaterial({ map: textures.open });
   const partMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const band = paintHeadbandTexture();
+  const bandTexture = dataTexture(band.pixels, band.width, band.height);
+  bandTexture.anisotropy = 4;
+  const bandMaterial = new THREE.MeshLambertMaterial({ map: bandTexture });
 
   const root = new THREE.Group();
   root.name = 'ball-character';
@@ -149,7 +148,7 @@ export function createBallModel({ textureSize = { width: 1024, height: 512 } } =
   bodyBase.add(bodyTilt);
   const body = new THREE.Mesh(new THREE.SphereGeometry(R, BODY.widthSegments, BODY.heightSegments), bodyMaterial);
   body.name = 'ball-body';
-  const headband = new THREE.Mesh(headbandGeometry(), partMaterial);
+  const headband = new THREE.Mesh(headbandGeometry(), bandMaterial);
   headband.name = 'ball-headband';
   bodyTilt.add(body, headband);
 
@@ -224,6 +223,8 @@ export function createBallModel({ textureSize = { width: 1024, height: 512 } } =
       textures.open.dispose();
       textures.closed.dispose();
       blobTexture.dispose();
+      bandTexture.dispose();
+      bandMaterial.dispose();
       bodyMaterial.dispose();
       partMaterial.dispose();
       blob.material.dispose();

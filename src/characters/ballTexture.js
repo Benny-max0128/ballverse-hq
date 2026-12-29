@@ -4,7 +4,7 @@
 // 貼圖座標與 THREE.SphereGeometry 相同：第 j 列、第 i 欄的像素對應方向
 //   φ = 2π·u，θ = π·(1 − v)，方向 = (−cos φ · sin θ, cos θ, sin φ · sin θ)
 // 其中 u = (i + 0.5) / 寬，v = (j + 0.5) / 高（DataTexture 第 0 列是 v = 0，也就是球的底部）。
-import { BALL_RADIUS, FACE, PALETTE, SEAMS } from './ballDesign.js';
+import { BALL_RADIUS, FACE, HEADBAND, PALETTE, SEAMS } from './ballDesign.js';
 
 const R = BALL_RADIUS;
 
@@ -96,15 +96,20 @@ function blend(data, k, rgb, alpha) {
 }
 
 /** 方向空間的雜湊：產生不受貼圖接縫影響的球皮顆粒。 */
+/** 整數座標的固定雜訊（0–1），同樣輸入永遠得到同樣結果。 */
+function hash3(ix, iy, iz) {
+  let h = (ix * 374761393 + iy * 668265263 + iz * 2147483647) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return ((h >>> 0) % 1000) / 1000;
+}
+
 function grain(dx, dy, dz) {
   const s = R / 0.011;
   const ix = Math.floor(dx * s);
   const iy = Math.floor(dy * s);
   const iz = Math.floor(dz * s);
-  let h = (ix * 374761393 + iy * 668265263 + iz * 2147483647) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  h ^= h >>> 16;
-  return ((h >>> 0) % 1000) / 1000;
+  return hash3(ix, iy, iz);
 }
 
 const SEAM_CIRCLES = SEAMS.circles.map(({ normal, radiusDeg }) => ({
@@ -264,6 +269,37 @@ export function paintBallTextures({ width = 1024, height = 512 } = {}) {
   const closed = base;
   paintFace(closed, width, height, 'closed');
   return { width, height, open: toRgba(open, width, height), closed: toRgba(closed, width, height) };
+}
+
+/**
+ * 頭帶的布料貼圖（RGBA）：u 方向繞頭帶一圈，畫直向羅紋；v 方向從下緣到上緣，上下緣有收邊。
+ * 顏色變化都很小，遠看是一條乾淨的酒紅色，近看才看得出布紋。
+ */
+export function paintHeadbandTexture({ width = 512, height = 32 } = {}) {
+  const pixels = new Uint8Array(width * height * 4);
+  const base = hexToRgb(PALETTE.headband);
+  const dark = hexToRgb(PALETTE.headbandRib);
+  const ribs = HEADBAND.ribs;
+  for (let j = 0; j < height; j += 1) {
+    const v = (j + 0.5) / height;
+    const fromEdge = Math.min(v, 1 - v);
+    // 收邊：靠近上下緣 14% 的地方較深，中間有一道細的車線
+    const hem = fromEdge < 0.14 ? 0.55 : 0;
+    const stitch = Math.abs(fromEdge - 0.17) < 0.022 ? 0.35 : 0;
+    for (let i = 0; i < width; i += 1) {
+      const u = (i + 0.5) / width;
+      const rib = 0.5 - 0.5 * Math.cos(2 * Math.PI * u * ribs); // 0 在羅紋凹處、1 在凸起
+      const fuzz = hash3(i, j, 7) - 0.5;
+      const shade = Math.min(1, hem + stitch + (1 - rib) * 0.45);
+      const light = 1 + rib * 0.05 + fuzz * 0.04;
+      const k = (j * width + i) * 4;
+      for (let c = 0; c < 3; c += 1) {
+        pixels[k + c] = Math.max(0, Math.min(255, Math.round((base[c] + (dark[c] - base[c]) * shade) * light)));
+      }
+      pixels[k + 3] = 255;
+    }
+  }
+  return { width, height, pixels };
 }
 
 /** 地面圓形影子：中間深、邊緣淡出（RGBA）。 */

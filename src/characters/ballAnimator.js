@@ -99,9 +99,10 @@ export function createBallAnimator({ reducedMotion = false } = {}) {
 
   /**
    * @param {number} dt 秒，呼叫端應限制在 0.1 秒以內
-   * @param {{ speed: number }} input 目前水平速度（m/s）
+   * @param {{ speed: number, rest?: number }} input 目前水平速度（m/s）；rest 0–1：待機太久時
+   *   逐漸停止呼吸、擺手與眨眼（1 = 完全靜止，畫面可以停止重畫）
    */
-  function update(dt, { speed }) {
+  function update(dt, { speed, rest = 0 }) {
     const reduced = state.reducedMotion;
     state.time += dt;
     const moving = speed > 0.05;
@@ -143,16 +144,21 @@ export function createBallAnimator({ reducedMotion = false } = {}) {
         if (!reduced) sy += settleOffset(state.settleTime);
         if (state.settleTime > 0.6) state.mode = 'idle';
       }
-      const breath = reduced ? 0 : MOTION.breathAmount * Math.sin((2 * Math.PI * state.time) / MOTION.breathPeriod);
+      const live = 1 - Math.min(1, Math.max(0, rest));
+      const breath = reduced ? 0 : live * MOTION.breathAmount * Math.sin((2 * Math.PI * state.time) / MOTION.breathPeriod);
       pose.sy = sy + breath;
       pose.sxz = 1 - (sy - 1) * 0.5 - breath * 0.5;
-      const sway = reduced ? 0 : 0.06 * Math.sin((2 * Math.PI * state.time) / MOTION.breathPeriod);
+      const sway = reduced ? 0 : live * 0.06 * Math.sin((2 * Math.PI * state.time) / MOTION.breathPeriod);
       const ease = Math.exp(-14 * dt);
       pose.arms[0] = sway + (pose.arms[0] - sway) * ease;
       pose.arms[1] = sway + (pose.arms[1] - sway) * ease;
     }
 
-    if (state.time >= state.blinkAt) {
+    if (rest > 0 && !moving) {
+      // 準備靜止：張開眼睛，下次眨眼往後延
+      pose.blink = false;
+      state.blinkAt = Math.max(state.blinkAt, state.time + 1);
+    } else if (state.time >= state.blinkAt) {
       pose.blink = state.time < state.blinkAt + MOTION.blink.duration;
       if (!pose.blink) {
         state.blinkCount += 1;

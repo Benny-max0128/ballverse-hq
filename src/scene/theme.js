@@ -26,4 +26,8 @@ export const COLORS = {
   courtPaint: '#a95a2e',
   courtLine: '#fbf7ef',
   courtEdge: '#3f6f45',
+  ramp: '#cdbb9d',
+  curb: '#a8957a',
+  hedge: '#3f8a4a',
+  hedgeLight: '#4f9d58',
 };

@@ -22,7 +22,8 @@ export const PALETTE = {
   ink: '#2a1710', // 眼睛、眉毛、嘴巴
   sparkle: '#fff8ee',
   headband: '#7d1f36',
-  headbandRib: '#721b31',
+  /** 頭帶羅紋凹處與收邊的深色。 */
+  headbandRib: '#5e1528',
   limb: '#e06f24',
   shoeUpper: '#241b18',
   shoeCream: '#efe5d1',
@@ -84,13 +85,19 @@ export const SEAMS = {
   ],
 };
 
-/** 頭帶：繞著自身軸線的環，前低後高。緯度相對頭帶自己的軸線。 */
+/**
+ * 頭帶：貼著球面的運動布質頭帶，前高後低（前面在額頭、後面往下繞）。
+ * 緯度相對頭帶自己的軸線；軸線頂端往後倒 tiltDeg，所以正面緯度 = 緯度 + tiltDeg，背面 = 緯度 − tiltDeg。
+ * 厚度只有 1 cm：太厚的話，等角鏡頭從上往下看會越過球頂看到頭帶背面，像一圈游泳圈。
+ */
 export const HEADBAND = {
-  fromLatitude: 32,
-  toLatitude: 47,
-  thickness: 0.022,
-  tiltDeg: 4,
+  fromLatitude: 22,
+  toLatitude: 36,
+  thickness: 0.01,
+  tiltDeg: 8,
   radialSegments: 48,
+  /** 布料直向羅紋的條數（畫在頭帶貼圖上，不增加三角形）。 */
+  ribs: 96,
 };
 
 export const ARM = {

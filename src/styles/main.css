@@ -201,8 +201,12 @@ h1 {
   display: block;
   width: 100%;
   height: 100%;
-  /* 第 2 階段沒有觸控操作，保留瀏覽器的雙指縮放；第 3 階段加入搖桿時再調整 */
-  touch-action: manipulation;
+  /* 第 3 階段：點地板、雙指縮放都由遊戲處理，不讓瀏覽器捲動或縮放網頁 */
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .hq-labels,
@@ -345,14 +349,44 @@ h1 {
 
 .perf-panel {
   position: absolute;
-  bottom: max(0.5rem, env(safe-area-inset-bottom));
-  left: max(0.5rem, env(safe-area-inset-left));
-  max-width: min(22rem, calc(100% - 1rem));
+  /* 第 3 階段：左下角是搖桿，效能面板移到右上（頂欄下方） */
+  top: calc(max(0.5rem, env(safe-area-inset-top)) + 3.5rem);
+  right: max(0.5rem, env(safe-area-inset-right));
+  z-index: 3;
+  max-width: min(22rem, 56vw);
+  max-height: 60dvh;
+  overflow: auto;
   padding: 0.5rem 0.625rem;
   border-radius: 0.5rem;
   background: rgb(20 20 28 / 0.85);
   color: #e5e7eb;
   font-size: 0.75rem;
+}
+
+.perf-toggle {
+  display: block;
+  min-height: 2.75rem;
+  margin: -0.25rem 0 0.25rem auto;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+}
+
+.perf-panel.is-collapsed {
+  padding: 0.25rem;
+}
+
+.perf-panel.is-collapsed .perf-toggle {
+  margin: 0;
+}
+
+.perf-panel.is-collapsed pre,
+.perf-panel.is-collapsed .perf-actions {
+  display: none;
 }
 
 .perf-panel pre {
@@ -363,6 +397,7 @@ h1 {
 
 .perf-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.375rem;
 }
 
@@ -387,5 +422,159 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   .room-label {
     will-change: auto;
+  }
+}
+
+/* ---------- 第 3 階段：遊戲介面 ---------- */
+.hud {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.hq.is-text .hud {
+  display: none;
+}
+
+.hud-location {
+  position: absolute;
+  top: calc(max(0.5rem, env(safe-area-inset-top)) + 3.5rem);
+  left: max(0.75rem, env(safe-area-inset-left));
+  margin: 0;
+  padding: 0.375rem 0.75rem;
+  border-radius: 999px;
+  background: rgb(255 250 242 / 0.92);
+  box-shadow: 0 1px 4px rgb(60 40 20 / 0.18);
+  color: #2f2019;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.hud-toast {
+  position: absolute;
+  top: calc(max(0.5rem, env(safe-area-inset-top)) + 6.25rem);
+  left: 50%;
+  max-width: calc(100% - 2rem);
+  margin: 0;
+  padding: 0.625rem 1rem;
+  border-radius: 0.75rem;
+  background: rgb(47 32 25 / 0.92);
+  color: #fff8ee;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, -0.5rem);
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.hud-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.hud-toast[data-kind='warn'] {
+  background: rgb(150 40 30 / 0.94);
+}
+
+.hud-button {
+  position: absolute;
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  min-width: 3rem;
+  min-height: 3rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 250 242 / 0.95);
+  box-shadow: 0 2px 6px rgb(60 40 20 / 0.25);
+  color: #2f2019;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.hud-button:focus-visible {
+  outline: 3px solid #2f80ed;
+  outline-offset: 2px;
+}
+
+.hud-miss {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: #d4321f;
+  font-size: 2rem;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 0 3px #fff, 0 0 6px #fff;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+
+.hud-miss.is-visible {
+  opacity: 1;
+}
+
+/* 搖桿：左下角 48% 寬、34% 高的感應區；在區內任何地方按下就以那裡為中心 */
+.joystick-zone {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 48%;
+  height: 34%;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.joystick-zone[hidden] {
+  display: none;
+}
+
+.joystick-base {
+  position: absolute;
+  bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  left: calc(1.5rem + env(safe-area-inset-left));
+  width: 124px;
+  height: 124px;
+  border: 2px solid rgb(255 255 255 / 0.75);
+  border-radius: 50%;
+  background: rgb(47 32 25 / 0.18);
+  opacity: 0.6;
+}
+
+.joystick-base.is-active {
+  top: 0;
+  bottom: auto;
+  left: 0;
+  opacity: 1;
+}
+
+.joystick-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  background: rgb(255 250 242 / 0.95);
+  box-shadow: 0 2px 6px rgb(60 40 20 / 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-toast,
+  .hud-miss {
+    transition: none;
   }
 }

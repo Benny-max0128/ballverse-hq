@@ -138,3 +138,44 @@ test('室外球場：籃框在西側底線外、置中，籃圈位置符合半�
     assert.ok(!overlaps(lamp.rect, [COURT.x1, COURT.z1, COURT.x2, COURT.z2]), `${lamp.id} 不可立在球場內`);
   }
 });
+
+// ---------- 第 3B 階段：室外動線 ----------
+import { COURT, COURT_BORDER, DIORAMA, HEDGES, PATH, PLINTH, RAMP, RAMP_CURBS, SPAWN, TREES, TREE_COLLISION_RADIUS, getObstacles, groundHeight } from '../src/scene/layout.js';
+
+test('室外：樹不壓到建築、步道、緩坡與球場，而且都在模型台內', () => {
+  const keepOut = [
+    [PLINTH.x1, PLINTH.z1, PLINTH.x2, PLINTH.z2],
+    [PATH.x1, PATH.z1, PATH.x2, PATH.z2],
+    [COURT.x1 - COURT_BORDER, COURT.z1 - COURT_BORDER, COURT.x2 + COURT_BORDER, COURT.z2 + COURT_BORDER],
+  ];
+  for (const t of TREES) {
+    const r = TREE_COLLISION_RADIUS * t.s;
+    for (const rect of keepOut) assert.ok(!overlaps([t.x - r, t.z - r, t.x + r, t.z + r], rect), `${t.id} 壓到 ${rect}`);
+    assert.ok(t.x - r > DIORAMA.x1 && t.x + r < DIORAMA.x2 && t.z - r > DIORAMA.z1 && t.z + r < DIORAMA.z2, t.id);
+  }
+});
+
+test('室外：樹籬把建築後方隔開；緩坡在主入口正前方，兩側有緣石', () => {
+  const [west, east] = [...HEDGES].sort((a, b) => a.rect[0] - b.rect[0]);
+  assert.equal(west.rect[0], DIORAMA.x1);
+  assert.equal(west.rect[2], PLINTH.x1);
+  assert.equal(east.rect[0], PLINTH.x2);
+  assert.equal(east.rect[2], DIORAMA.x2);
+  assert.ok(RAMP.x1 <= 15 && RAMP.x2 >= 17, '緩坡要涵蓋 2 m 寬的主入口');
+  assert.equal(RAMP.z1, PLINTH.z2);
+  assert.ok(RAMP_CURBS.some((c) => c.rect[2] <= RAMP.x1) && RAMP_CURBS.some((c) => c.rect[0] >= RAMP.x2));
+  assert.equal(groundHeight(16, RAMP.z1), 0);
+  assert.ok(Math.abs(groundHeight(16, RAMP.z2) - RAMP.bottom) < 1e-9);
+});
+
+test('室外：起點不在障礙物裡；碰撞障礙物包含牆、家具、地基邊緣、樹籬、緣石、模型台邊界與樹', () => {
+  const { boxes, circles } = getObstacles();
+  const ids = boxes.map((b) => b.id);
+  for (const prefix of ['exterior-', 'plinth-', 'hedge-', 'ramp-curb-', 'edge-']) assert.ok(ids.some((id) => id.startsWith(prefix)), prefix);
+  assert.equal(circles.length, TREES.length);
+  for (const { rect: [x1, z1, x2, z2] } of boxes) {
+    const dx = Math.max(x1 - SPAWN.x, 0, SPAWN.x - x2);
+    const dz = Math.max(z1 - SPAWN.z, 0, SPAWN.z - z2);
+    assert.ok(Math.hypot(dx, dz) >= 0.45, '起點太靠近障礙物');
+  }
+});

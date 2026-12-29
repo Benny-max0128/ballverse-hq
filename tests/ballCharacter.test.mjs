@@ -302,3 +302,34 @@ test('貼圖產生結果固定', () => {
   assert.deepEqual(a.open, b.open);
   assert.deepEqual(a.closed, b.closed);
 });
+
+test('等角鏡頭從上往下看時，看不到頭帶背面（不會像游泳圈或光環）', () => {
+  const model = createBallModel({ textureSize: SMALL });
+  const pos = model.headband.geometry.attributes.position;
+  const e = Math.asin(1 / Math.sqrt(3)); // 等角鏡頭俯角 35.26°
+  const p = new THREE.Vector3();
+  const tilt = new THREE.Matrix4();
+  // 待機後仰、直立與走路前傾三種姿勢；鏡頭從正面、斜前方與側面看
+  for (const lean of [MOTION.idleLean, 0, MOTION.lean]) {
+    tilt.makeRotationX(lean);
+    for (const yawDeg of [0, 45, 90]) {
+      const yaw = rad(yawDeg);
+      const view = new THREE.Vector3(Math.sin(yaw) * Math.cos(e), Math.sin(e), Math.cos(yaw) * Math.cos(e));
+      let backVisible = 0;
+      for (let i = 0; i < pos.count; i += 1) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(tilt);
+        // 只看離鏡頭最遠的一段頭帶（最遠點左右約 35° 內）；側面繞過去的部分本來就該看得到
+        const far = -(p.x * view.x + p.z * view.z) / Math.hypot(view.x, view.z);
+        if (far < R * 0.72) continue;
+        // 光線從頂點射向鏡頭：若往球心方向前進（b < 0），看它離球心最近的距離。
+        // 比球面高不到 3 mm（手機 8 m 鏡頭下約 0.15 px）只是擦邊，不算看得到。
+        const b = p.dot(view);
+        const clearance = b >= 0 ? Infinity : Math.sqrt(p.lengthSq() - b * b) - R;
+        if (clearance > 0.003) backVisible += 1;
+      }
+      assert.equal(backVisible, 0, `前傾 ${lean.toFixed(2)}、鏡頭 ${yawDeg}° 時看得到頭帶背面 ${backVisible} 個頂點`);
+    }
+  }
+  assert.ok(HEADBAND.thickness <= 0.012, '頭帶要貼著球面');
+  model.dispose();
+});

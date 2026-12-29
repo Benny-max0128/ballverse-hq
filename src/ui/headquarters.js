@@ -1,9 +1,12 @@
-// 第 2 階段畫面：3D 總部＋浮動名牌＋文字版切換；3D 無法使用時自動改用文字版。
+// 總部畫面：3D 總部＋浮動名牌＋文字版切換；3D 無法使用時自動改用文字版。
+// 第 3 階段加入球球的操作（play.js）與遊戲介面（hud.js）：總覽時顯示名牌，跟隨球球時收起名牌。
+import { createPlay } from '../interaction/play.js';
 import { createScene } from '../scene/createScene.js';
 import { ROOMS } from '../scene/layout.js';
 import { getRoomSignContent } from '../scene/signContent.js';
 import { renderCompany } from './renderCompany.js';
 import { preferredLabelModes } from './labelLayout.js';
+import { createHud } from './hud.js';
 import { createRoomLabels } from './roomLabels.js';
 
 const UNAVAILABLE = '這個裝置或瀏覽器無法顯示 3D 畫面，已改用文字版。';
@@ -61,8 +64,11 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
   let scene = null;
   let labels = null;
   let perf = null;
+  let play = null;
+  let hud = null;
 
   function showText(message = '', canReturn = true) {
+    play?.setEnabled(false);
     textView.hidden = false;
     shell.classList.add('is-text');
     back.hidden = !canReturn;
@@ -75,6 +81,7 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
   function showScene() {
     textView.hidden = true;
     shell.classList.remove('is-text');
+    play?.setEnabled(true);
     toggle.focus();
     scheduleLayout();
   }
@@ -96,7 +103,27 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
     return { mode: 'text' };
   }
 
-  labels = createRoomLabels(labelLayer, leaders, getRoomSignContent(data), ROOMS.map((room) => room.id));
+  const signContent = getRoomSignContent(data);
+  labels = createRoomLabels(labelLayer, leaders, signContent, ROOMS.map((room) => room.id));
+
+  hud = createHud(shell, { onToggleView: () => play?.toggleView() });
+  const reduceQuery = matchMedia('(prefers-reduced-motion: reduce)');
+  play = createPlay({
+    scene,
+    hud,
+    roomNames: new Map([...signContent].map(([id, content]) => [id, content.title])),
+    reducedMotion: reduceQuery.matches,
+    onViewChange: (mode, settled) => {
+      if (mode === 'follow') labels.setVisible(false);
+      else if (settled) scheduleLayout();
+    },
+  });
+  reduceQuery.addEventListener?.('change', () => play.setReducedMotion(reduceQuery.matches));
+
+  const rectOf = (node) => {
+    const r = node.getBoundingClientRect();
+    return { x: r.x, y: r.y, w: r.width, h: r.height };
+  };
 
   function layout() {
     if (!scene || !textView.hidden) return;
@@ -110,17 +137,25 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
       bottom: 12 + safe.bottom,
       left: 12 + safe.left,
     };
-    scene.resize(width, height, insets);
-    if (scene.focus) {
+    // 跟隨鏡頭：球球不進入頂欄、safe area，手機上也避開左下角搖桿
+    const followInsets = { ...insets, bottom: insets.bottom + (hud.touch ? 110 : 0) };
+    scene.resize(width, height, insets, followInsets);
+    if (scene.focus || play.mode !== 'overview' || scene.rig.blend > 0) {
       labels.setVisible(false);
       return;
     }
     labels.setVisible(true);
+    const hudRects = [hud.toggle, shell.querySelector('.hud-location')]
+      .filter((node) => node && !node.hidden)
+      .map(rectOf);
+    if (hud.touch) hudRects.push(rectOf(hud.joystick.base));
     labels.update({
       anchors: scene.projectAnchors(),
       viewport: { width, height },
       protectedRects: [
         ...scene.mainPropRects(),
+        play.playerRect(),
+        ...hudRects,
         { x: 0, y: 0, w: width, h: barBottom + 2 },
         ...[...shell.querySelectorAll('.perf-panel')].map((node) => {
           const r = node.getBoundingClientRect();
@@ -144,7 +179,8 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
 
   if (debug) {
     const { createPerfMonitor } = await import('../scene/perfMonitor.js');
-    perf = createPerfMonitor(shell, scene, { buildId, timings });
+    perf = createPerfMonitor(shell, scene, { buildId, timings, play, onLayoutChange: scheduleLayout });
+    scheduleLayout();
     window.__ballverse = {
       scene,
       layout,
@@ -163,7 +199,9 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
       roomPolygons: () => scene.roomPolygons(),
       focusRoom: (id) => { scene.focusRoom(id); layout(); },
       perf,
+      play,
+      hud,
     };
   }
-  return { mode: '3d', scene };
+  return { mode: '3d', scene, play };
 }

@@ -1,8 +1,33 @@
 // 效能面板（網址加 ?debug 才出現）。
-// 分開記錄「靜態按需渲染」與「連續渲染 10 秒測試」，後者每格都重算陰影，
-// 用來預估第 3 階段角色移動時的負擔；兩者不可互相代替。
+// 分開記錄「靜態按需渲染」、「連續渲染 10 秒測試」（每格都重算陰影的壓力測試）
+// 與第 3 階段的「自動巡迴」：球球用真的尋路與碰撞走過各房間，這才是實際遊玩的負擔。
+// 各項結果不可互相代替。
 
 const TEST_SECONDS = 10;
+const TOUR_SECONDS = 30;
+
+/** 一段時間內每格的時間點 → 平均 FPS、每秒最低 FPS、95% 格時間。 */
+export function frameStats(frames, start, seconds) {
+  const intervals = frames.slice(1).map((time, i) => time - frames[i]).sort((a, b) => a - b);
+  const total = frames.length > 1 ? (frames[frames.length - 1] - frames[0]) / 1000 : 0;
+  const whole = Math.max(1, Math.floor(seconds));
+  const perSecond = new Array(whole).fill(0);
+  for (const time of frames) {
+    const second = Math.floor((time - start) / 1000);
+    if (second >= 0 && second < whole) perSecond[second] += 1;
+  }
+  return {
+    frames: frames.length,
+    avgFps: total > 0 ? (frames.length - 1) / total : 0,
+    minFps: Math.min(...perSecond),
+    p95: intervals[Math.floor(intervals.length * 0.95)] ?? 0,
+  };
+}
+
+const stat = (values) => ({
+  avg: values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0,
+  max: values.length ? Math.max(...values) : 0,
+});
 
 function gpuName(renderer) {
   try {
@@ -25,10 +50,32 @@ function transferSummary() {
   };
 }
 
-export function createPerfMonitor(container, scene, { buildId, timings }) {
+export function createPerfMonitor(container, scene, { buildId, timings, play = null, onLayoutChange }) {
   const panel = document.createElement('section');
   panel.className = 'perf-panel';
   panel.setAttribute('aria-label', '效能資訊');
+  // 手機預設收合，只留一顆「效能」鍵，不遮住畫面與名牌；點一下展開
+  const header = document.createElement('button');
+  header.type = 'button';
+  header.className = 'perf-toggle';
+  let collapsed = Math.min(innerWidth, innerHeight) <= 500;
+  function setCollapsed(value) {
+    collapsed = value;
+    panel.classList.toggle('is-collapsed', collapsed);
+    header.setAttribute('aria-expanded', String(!collapsed));
+    header.textContent = collapsed ? '效能 ▸' : '效能 ▾';
+    onLayoutChange?.();
+  }
+  let userToggled = false;
+  header.addEventListener('click', () => {
+    userToggled = true;
+    setCollapsed(!collapsed);
+  });
+  // 沒有手動切換過時，畫面變小（手機、旋轉）自動收合，變大自動展開
+  window.addEventListener('resize', () => {
+    const small = Math.min(innerWidth, innerHeight) <= 500;
+    if (!userToggled && small !== collapsed) setCollapsed(small);
+  });
   const output = document.createElement('pre');
   const testButton = document.createElement('button');
   testButton.type = 'button';
@@ -36,13 +83,23 @@ export function createPerfMonitor(container, scene, { buildId, timings }) {
   const copyButton = document.createElement('button');
   copyButton.type = 'button';
   copyButton.textContent = '複製報告';
+  const tourButton = document.createElement('button');
+  tourButton.type = 'button';
+  tourButton.textContent = `自動巡迴 ${TOUR_SECONDS} 秒`;
+  const routeButton = document.createElement('button');
+  routeButton.type = 'button';
+  routeButton.textContent = '完整路線測試';
   const actions = document.createElement('div');
   actions.className = 'perf-actions';
-  actions.append(testButton, copyButton);
-  panel.append(output, actions);
+  actions.append(...(play ? [tourButton, routeButton] : []), testButton, copyButton);
+  panel.append(header, output, actions);
   container.append(panel);
+  setCollapsed(collapsed);
 
   let test = null; // { frames: number[], start, done, result }
+  /** 自動巡迴的紀錄，以 'tour'（30 秒）與 'route'（完整路線）分開。 */
+  const tours = { tour: null, route: null };
+  let touring = null;
 
   function summary(bucket) {
     return {
@@ -107,19 +164,99 @@ export function createPerfMonitor(container, scene, { buildId, timings }) {
         ].filter(Boolean).join('\n')
         : '尚未執行',
       '',
+      ...(play ? tourLines('tour', `【自動巡迴 ${TOUR_SECONDS} 秒】（真的尋路與碰撞，依序走過各房間；30 秒走不完全部區域）`) : []),
+      ...(play ? tourLines('route', '【完整路線測試】（大廳 → 六間房 → 室外球場，一般速度 3.2 m/s 走完為止）') : []),
       '【觀察】（請補充：是否破版、閃爍、招牌是否清楚、發燙或卡頓）',
     ];
     return lines.join('\n');
   }
 
+  function tourLines(key, heading) {
+    const t = tours[key];
+    if (!t?.result) return [heading, t ? '測試中…' : '尚未執行', ''];
+    const r = t.result;
+    const tr = r.tour;
+    const drops = r.drops.length
+      ? r.drops.map((d) => `${d.from}→${d.to}（近 2 秒平均 ${d.avgMs.toFixed(0)} ms）`).join('、')
+      : '沒有';
+    return [
+      heading,
+      `平均 ${r.avgFps.toFixed(1)} FPS、最低（每秒）${r.minFps} FPS、95% 格時間 ${r.p95.toFixed(1)} ms；共 ${r.frames} 格`,
+      `每格 CPU 提交 平均 ${r.cpuAvgMs.toFixed(1)} ms；繪製呼叫 最多 ${r.calls}、三角形 最多 ${r.triangles}`,
+      `尋路計算 ${tr.pathMs.length} 次：平均 ${r.path.avg.toFixed(2)} ms、最長 ${r.path.max.toFixed(2)} ms（導航格子建立 ${r.navBuildMs.toFixed(0)} ms）`,
+      `自動降低繪圖倍率：${drops}；結束時倍率 ${r.pixelRatio}`,
+      `走了 ${tr.distance.toFixed(1)} m，遊戲時間 ${tr.elapsed.toFixed(1)} 秒（實際 ${r.realSeconds.toFixed(1)} 秒；每格最多算 0.1 秒，低於 10 FPS 時遊戲會變慢）`,
+      `到達：${tr.reached.join('、') || '—'}${tr.failed.length ? `；失敗：${tr.failed.join('、')}` : ''}`,
+      `經過區域：${tr.zones.join(' → ') || '—'}`,
+      `卡住後重新規劃 ${tr.replans} 次、被擋住停下 ${tr.blocked} 次；碰撞重疊最大 ${(r.maxPenetration * 1000).toFixed(2)} mm`,
+      tr.cancelled ? '⚠ 測試被手動操作或切到背景中斷，這次結果不可靠，請重測。' : '',
+      tr.timedOut ? `（到 ${TOUR_SECONDS} 秒停止）` : '',
+      '',
+    ].filter((line, i, all) => line !== '' || i === all.length - 1);
+  }
+
+  function startTour(key) {
+    if (!play || touring || (test && !test.result)) return;
+    const before = { ...scene.stats.active };
+    const record = {
+      key,
+      frames: [],
+      start: performance.now(),
+      before,
+      drops: scene.stats.pixelRatioDrops.length,
+      calls: 0,
+      triangles: 0,
+      result: null,
+    };
+    tours[key] = record;
+    touring = record;
+    play.stats.maxPenetration = 0;
+    play.startTour({
+      limitSeconds: key === 'tour' ? TOUR_SECONDS : Infinity,
+      onDone: (tour) => {
+        const seconds = (performance.now() - record.start) / 1000;
+        const after = scene.stats.active;
+        const renders = after.renders - before.renders;
+        record.result = {
+          ...frameStats(record.frames, record.start, seconds),
+          realSeconds: seconds,
+          cpuAvgMs: renders ? (after.totalMs - before.totalMs) / renders : 0,
+          calls: record.calls,
+          triangles: record.triangles,
+          path: stat(tour.pathMs),
+          navBuildMs: play.world.buildMs,
+          drops: scene.stats.pixelRatioDrops.slice(record.drops),
+          pixelRatio: scene.renderer.getPixelRatio(),
+          maxPenetration: play.stats.maxPenetration,
+          tour: { ...tour, pathMs: [...tour.pathMs] },
+        };
+        touring = null;
+        draw();
+      },
+    });
+    draw();
+  }
+
+  tourButton.addEventListener('click', () => startTour('tour'));
+  routeButton.addEventListener('click', () => startTour('route'));
+
   function draw() {
+    lastDraw = performance.now();
     const st = staticSummary();
     const lines = [
-      `模式：${test && !test.result ? '連續渲染測試中…' : '靜態按需渲染'}`,
+      `模式：${test && !test.result ? '連續渲染測試中…' : touring ? '自動巡迴中…' : '按需渲染（不動不畫）'}`,
       `靜態繪製 ${st.renders} 次，最近 ${scene.stats.lastMs.toFixed(1)} ms`,
       `繪製呼叫 ${st.calls}、三角形 ${st.triangles}`,
       `畫布 ${scene.renderer.domElement.width}×${scene.renderer.domElement.height}（倍率 ${scene.renderer.getPixelRatio()}）`,
     ];
+    if (touring) {
+      const t = play.tour?.result;
+      lines.push(`${touring.key === 'tour' ? '自動巡迴' : '完整路線'}：${t ? t.elapsed.toFixed(0) : 0} 秒，到達 ${t?.reached.length ?? 0} 處`);
+    }
+    for (const key of ['tour', 'route']) {
+      const r = tours[key]?.result;
+      if (r) lines.push(`${key === 'tour' ? '巡迴' : '路線'}：平均 ${r.avgFps.toFixed(1)}、最低 ${r.minFps} FPS、p95 ${r.p95.toFixed(0)} ms`);
+    }
     if (test) {
       const elapsed = (performance.now() - test.start) / 1000;
       lines.push(test.result
@@ -159,7 +296,7 @@ export function createPerfMonitor(container, scene, { buildId, timings }) {
   });
 
   testButton.addEventListener('click', () => {
-    if (test && !test.result) return;
+    if ((test && !test.result) || touring) return;
     const before = { ...scene.stats.continuous };
     test = { frames: [], start: performance.now(), result: null, before };
     scene.setContinuous(true);
@@ -181,16 +318,26 @@ export function createPerfMonitor(container, scene, { buildId, timings }) {
     setTimeout(() => { copyButton.textContent = '複製報告'; }, 2500);
   });
 
+  let lastDraw = 0;
   draw();
   return {
     onRender() {
+      const now = performance.now();
       if (test && !test.result) {
-        const now = performance.now();
         test.frames.push(now);
         if (now - test.start >= TEST_SECONDS * 1000) finishTest();
       }
-      draw();
+      if (touring) {
+        touring.frames.push(now);
+        touring.calls = Math.max(touring.calls, scene.stats.calls);
+        touring.triangles = Math.max(touring.triangles, scene.stats.triangles);
+      }
+      // 面板文字每秒更新幾次就好，避免每格改 DOM
+      if (now - lastDraw > 250 || !touring) draw();
     },
+    /** @param {'tour' | 'route'} key */
+    startTour,
+    tours,
     report,
     get testResult() {
       return test?.result ?? null;
