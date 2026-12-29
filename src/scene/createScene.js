@@ -196,6 +196,8 @@ export async function createScene({ container, data, onContextLost, onRender }) 
     canvas,
     renderer,
     camera,
+    /** THREE.Scene；第 3 階段由角色模組把球球加入同一個場景。 */
+    scene,
     stats,
     shadowSize,
     resize,
