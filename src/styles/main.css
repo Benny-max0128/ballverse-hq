@@ -11,6 +11,11 @@
   box-sizing: border-box;
 }
 
+html,
+body {
+  overscroll-behavior: none;
+}
+
 body {
   margin: 0;
   background: var(--floor);
@@ -535,6 +540,14 @@ h1 {
   pointer-events: auto;
   touch-action: none;
   -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.joystick-zone * {
+  pointer-events: none;
+  touch-action: none;
 }
 
 .joystick-zone[hidden] {

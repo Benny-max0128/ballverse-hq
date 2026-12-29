@@ -16,6 +16,8 @@ export const IDLE_STOP_SECONDS = 20;
 const REST_FADE_SECONDS = 0.8;
 const WHEEL_ZOOM = 0.0015;
 const KEY_ZOOM = 1.15;
+/** 遊戲畫面上仍可用手指捲動的區域。 */
+const SCROLLABLE = '.text-view, .perf-panel';
 
 export const MESSAGES = {
   enter: (name) => `你進入了：${name}`,
@@ -169,6 +171,14 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
     clearInput();
   };
   window.addEventListener('resize', onResize);
+  // iOS Safari：遊戲畫面上的手指拖動不可以變成整頁捲動或回彈（文字版與可捲動的面板除外）。
+  // 只攔 touchmove，不攔 touchstart，按鈕與點地板照常運作。
+  function onPageTouchMove(event) {
+    if (!enabled || !event.cancelable) return;
+    if (event.target instanceof Element && event.target.closest(SCROLLABLE)) return;
+    event.preventDefault();
+  }
+  document.addEventListener('touchmove', onPageTouchMove, { passive: false });
 
   let lastBlend = rig.blend;
   function onFrame(dt, now = performance.now()) {
@@ -292,6 +302,7 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
       window.removeEventListener('pagehide', clearInput);
       window.removeEventListener('orientationchange', clearInput);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('touchmove', onPageTouchMove);
       document.removeEventListener('visibilitychange', onHidden);
       player.dispose();
     },
