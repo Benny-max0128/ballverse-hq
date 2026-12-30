@@ -343,7 +343,8 @@ export const BASE_POSES = {
   video: { ...MASCOT_REST, lean: -0.08, armLx: -0.6, armLy: 0, armLz: 0.28, armRx: -0.08, armRz: 0.05 },
   social: { ...MASCOT_REST, lean: -0.14, armRx: -0.9, armRy: -0.2, armRz: 0.25, armLx: -0.08, armLz: -0.05 },
   'staff-a': { ...SEATED, armRx: -0.62, armRz: 0.16, foreR: -1.05, armLx: -0.62, armLz: -0.16, foreL: -1.05 },
-  'staff-b': { ...SEATED, armRx: -0.55, armRz: 0.06, foreR: -1.1, armLx: -0.62, armLz: -0.18, foreL: -1.0 },
+  // 手肘比 4A 稍微抬高（前臂從桌緣上方經過，不插進桌板）
+  'staff-b': { ...SEATED, armRx: -0.65, armRz: 0.06, foreR: -1.3, armLx: -0.72, armLz: -0.18, foreL: -1.2 },
   'staff-c': { armRx: -0.06, armRz: -0.06, foreR: -0.2, armLx: -0.5, armLz: -0.2, foreL: -1.15, headX: 0.04 },
 };
 

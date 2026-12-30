@@ -1,0 +1,138 @@
+// 聊天介面（DOM）：NPC 頭上的名字、「聊天」按鈕、打字機對話框。
+// 文字一律用 textContent 寫入，不解析 HTML；名字與內容都由呼叫端從 company.json 傳入。
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+export const CHAT_TEXT = {
+  button: '聊天',
+  hintDesktop: '按空白鍵或點「聊天」',
+  skip: '略過',
+  end: '結束聊天',
+  tapToSkip: '點一下顯示全部',
+  close: '關閉對話',
+};
+
+/**
+ * @param {HTMLElement} container 總部畫面的外框（.hq）
+ * @param {{ touch: boolean, onOpen: () => void, onPrimary: () => void, onSkip: () => void, onClose: () => void }} handlers
+ */
+export function createChatUi(container, { touch, onOpen, onPrimary, onSkip, onClose }) {
+  const tag = el('div', 'npc-tag');
+  tag.setAttribute('aria-hidden', 'true');
+  tag.hidden = true;
+
+  const prompt = el('div', 'chat-prompt');
+  prompt.hidden = true;
+  const hint = el('p', 'chat-hint', touch ? '' : CHAT_TEXT.hintDesktop);
+  hint.hidden = touch;
+  const button = el('button', 'hud-button chat-button', CHAT_TEXT.button);
+  button.type = 'button';
+  prompt.append(hint, button);
+
+  const dialog = el('section', 'chat-dialog');
+  dialog.hidden = true;
+  dialog.setAttribute('role', 'dialog');
+  dialog.setAttribute('aria-modal', 'false');
+  dialog.tabIndex = -1;
+  const header = el('div', 'chat-header');
+  const name = el('h2', 'chat-name');
+  name.id = 'chat-name';
+  const subtitle = el('p', 'chat-subtitle');
+  const close = el('button', 'chat-close', '✕');
+  close.type = 'button';
+  close.setAttribute('aria-label', CHAT_TEXT.close);
+  header.append(name, subtitle, close);
+  dialog.setAttribute('aria-labelledby', name.id);
+  const label = el('p', 'chat-label');
+  const text = el('p', 'chat-text');
+  text.setAttribute('aria-live', 'off');
+  const footer = el('div', 'chat-footer');
+  const tapHint = el('p', 'chat-tap-hint', CHAT_TEXT.tapToSkip);
+  const primary = el('button', 'chat-primary', CHAT_TEXT.skip);
+  primary.type = 'button';
+  footer.append(tapHint, primary);
+  dialog.append(header, label, text, footer);
+
+  container.append(tag, prompt, dialog);
+
+  button.addEventListener('click', () => onOpen());
+  primary.addEventListener('click', () => onPrimary());
+  close.addEventListener('click', () => onClose());
+  // 點對話內容（不是按鈕）：還在打字就顯示全文
+  dialog.addEventListener('click', (event) => {
+    if (event.target instanceof Element && event.target.closest('button')) return;
+    onSkip();
+  });
+
+  let tagX = NaN;
+  let tagY = NaN;
+
+  return {
+    dialog,
+    button,
+    primary,
+    closeButton: close,
+    prompt,
+    tag,
+    /** 靠近可以聊天的對象：顯示名字與聊天鍵；null 時隱藏。 */
+    setTarget(member) {
+      prompt.hidden = !member;
+      tag.hidden = !member || !member.name;
+      if (member) {
+        tag.textContent = member.name;
+        button.setAttribute('aria-label', `和${member.name}聊天`);
+      }
+      tagX = NaN;
+    },
+    /** 名字標籤的位置（畫面座標，頭頂上方）。 */
+    placeTag(x, y) {
+      if (tag.hidden || (Math.abs(x - tagX) < 0.5 && Math.abs(y - tagY) < 0.5)) return;
+      tagX = x;
+      tagY = y;
+      tag.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+    },
+    /**
+     * @param {{ name: string, subtitle: string, label?: string, color: string }} content
+     */
+    open({ name: who, subtitle: sub, label: textLabel = '', color }) {
+      name.textContent = who;
+      subtitle.textContent = sub;
+      label.textContent = textLabel;
+      label.hidden = !textLabel;
+      text.textContent = '';
+      dialog.style.setProperty('--chat-color', color);
+      dialog.hidden = false;
+      prompt.hidden = true;
+      tag.hidden = true;
+      dialog.focus({ preventScroll: true });
+    },
+    /** 更新打字中的文字；done 時換成「結束聊天」並讓螢幕閱讀器讀出全文。 */
+    setText(value, done) {
+      text.textContent = value;
+      dialog.classList.toggle('is-typing', !done);
+      tapHint.hidden = done;
+      primary.textContent = done ? CHAT_TEXT.end : CHAT_TEXT.skip;
+      text.setAttribute('aria-live', done ? 'polite' : 'off');
+    },
+    close() {
+      dialog.hidden = true;
+    },
+    get isOpen() {
+      return !dialog.hidden;
+    },
+    /** 對話框高度（鏡頭要把球球留在對話框上方）。 */
+    get height() {
+      return dialog.hidden ? 0 : dialog.getBoundingClientRect().height;
+    },
+    dispose() {
+      tag.remove();
+      prompt.remove();
+      dialog.remove();
+    },
+  };
+}

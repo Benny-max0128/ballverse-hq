@@ -278,9 +278,17 @@ export async function createScene({ container, data, onContextLost, onRender }) 
     const { origin, direction } = raycaster.ray;
     const ray = { origin: { x: origin.x, y: origin.y, z: origin.z }, direction: { x: direction.x, y: direction.y, z: direction.z } };
     const hit = raycaster.intersectObject(baked, true)[0];
-    if (hit) return { x: hit.point.x, y: hit.point.y, z: hit.point.z, ray };
+    if (hit) return { x: hit.point.x, y: hit.point.y, z: hit.point.z, ray, distance: hit.distance };
     if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) return { x: hitPoint.x, y: 0, z: hitPoint.z, ray };
     return null;
+  }
+
+  /** 畫面上一點對應的視線（世界座標，點 NPC 用）。 */
+  function pickRay(x, y) {
+    pointer.set((x / viewport.width) * 2 - 1, -(y / viewport.height) * 2 + 1);
+    const caster = new THREE.Raycaster();
+    caster.setFromCamera(pointer, camera);
+    return caster.ray;
   }
 
   const onVisibility = () => {
@@ -313,6 +321,7 @@ export async function createScene({ container, data, onContextLost, onRender }) 
     rig,
     viewport,
     pick,
+    pickRay,
     /** @param {((dt: number, now: number) => 'active' | 'idle' | null) | null} handler */
     setFrameHandler(handler) {
       frameHandler = handler;

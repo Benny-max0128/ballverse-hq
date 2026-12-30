@@ -237,6 +237,8 @@ export const MOTION = {
   breath: { period: 2.6, amount: 0.022 },
   staffBreath: { period: 3.2, amount: 0.012 },
   blink: { duration: 0.12, minGap: 3, maxGap: 6 },
+  /** 聊天時：停下工作動作回到基本姿勢，身體輕輕上下像在說話。 */
+  talk: { blend: 0.3, hz: 2.2, amount: 0.018, lean: 0.025 },
 };
 
 function nextGap(seed) {
@@ -280,6 +282,9 @@ export function createCastAnimator(role, { reducedMotion = false, phase = 0, see
     blinkAt: nextGap(seed),
     blinkCount: seed,
     waveTime: -1,
+    talking: false,
+    /** 0 = 工作動作、1 = 聊天姿勢；切換時 0.3 秒內平順過渡。 */
+    talk: 0,
   };
 
   function applyWave(t) {
@@ -311,10 +316,22 @@ export function createCastAnimator(role, { reducedMotion = false, phase = 0, see
   function update(dt, { rest = 0 } = {}) {
     state.time += dt;
     const t = state.time;
+    state.talk = state.reducedMotion
+      ? Number(state.talking)
+      : Math.min(1, Math.max(0, state.talk + (state.talking ? dt : -dt) / MOTION.talk.blend));
     if (state.reducedMotion) {
       for (let k = 0; k < N; k += 1) pose[k] = c.base[k];
     } else {
       sampleClip(role, t, pose);
+      if (state.talk > 0) {
+        const w = smoothstep(state.talk);
+        for (let k = 0; k < N; k += 1) pose[k] += (c.base[k] - pose[k]) * w;
+        if (mascot) {
+          const s = Math.sin(TAU * MOTION.talk.hz * t);
+          pose[CH.sy] += MOTION.talk.amount * w * Math.abs(s);
+          pose[CH.lean] += MOTION.talk.lean * w * s;
+        }
+      }
       // 呼吸
       if (mascot) {
         const b = MOTION.breath.amount * Math.sin((TAU * t) / MOTION.breath.period);
@@ -349,9 +366,16 @@ export function createCastAnimator(role, { reducedMotion = false, phase = 0, see
     pose,
     state,
     update,
-    /** 揮手一次（第 4B 階段由球球靠近觸發）。 */
+    /** 揮手一次（球球靠近時觸發；正在揮就不重來）。 */
     wave() {
       if (state.waveTime < 0) state.waveTime = 0;
+    },
+    /** 聊天中：停下工作動作、回到基本姿勢並輕輕上下（只有球族會說話時上下）。 */
+    setTalking(value) {
+      state.talking = Boolean(value);
+    },
+    get talking() {
+      return state.talking;
     },
     get waving() {
       return state.waveTime >= 0;

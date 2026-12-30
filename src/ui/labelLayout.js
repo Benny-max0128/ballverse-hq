@@ -3,6 +3,7 @@
 //           指引線不穿過其他名牌也不互相交叉、名牌不蓋住其他房間的錨點。
 // 偏好：離自己的房間越近越好，盡量不蓋到別的房間。
 // 先試完整名牌（名稱＋部門長），放不下時全部改成精簡名牌（只留名稱）。
+// 第 4 階段：名牌也不遮住 NPC（avoidRects）。先當成硬性規則；真的放不下時改成盡量避開（每蓋到一位成本很高）。
 // 手機直式預設直接用精簡名牌，避免名牌大面積遮住 3D 場景。
 
 const DIRECTIONS = [
@@ -15,6 +16,7 @@ const ANCHOR_CLEARANCE = 8;
 const MAX_STEPS = 60000;
 const ROOM_PENALTY = 30; // 名牌每個取樣點落在別的房間上，等同多移動 30 px
 const LEADER_COST = 10; // 需要指引線時的固定成本，鼓勵直接放在房間上
+const AVOID_PENALTY = 400; // 放不下時：每蓋到一位人物等同多移動 400 px
 
 /** 手機直式的判斷上限：寬度不超過這個值且畫面是直的。 */
 export const COMPACT_MAX_WIDTH = 767;
@@ -101,7 +103,8 @@ function candidates(item, size, context) {
       const leader = distance > 0 ? { from: anchor, to: nearestPoint(rect, anchor) } : null;
       // 錨點本身落在受保護區域（例如高家具投影蓋到地板）時，允許指引線從裡面拉出來
       if (leader && blocked.some((other) => !contains(other, anchor) && segmentHitsRect(leader.from, leader.to, other, -2))) continue;
-      const cost = distance + (leader ? LEADER_COST : 0) + foreignCoverage(rect, item.id, rooms) * ROOM_PENALTY;
+      const covered = context.soft.reduce((count, other) => count + (intersects(rect, other, 1) ? 1 : 0), 0);
+      const cost = distance + (leader ? LEADER_COST : 0) + foreignCoverage(rect, item.id, rooms) * ROOM_PENALTY + covered * AVOID_PENALTY;
       list.push({ rect, leader, cost });
     }
   }
@@ -149,21 +152,27 @@ function search(items, mode, context) {
 
 /**
  * @param {{ items: { id: string, anchor: {x:number,y:number}, full: {w:number,h:number}, compact: {w:number,h:number} }[],
- *           viewport: { width: number, height: number }, protectedRects?: {x,y,w,h}[],
+ *           viewport: { width: number, height: number }, protectedRects?: {x,y,w,h}[], avoidRects?: {x,y,w,h}[],
  *           rooms?: { id: string, polygon: {x,y}[] }[], modes?: ('full'|'compact')[], margin?: number }} input
- * @returns {{ mode: 'full'|'compact', ok: boolean, placements: Map<string, { rect: {x,y,w,h}, leader: boolean }> }}
+ * @returns {{ mode: 'full'|'compact', ok: boolean, avoided?: boolean, placements: Map<string, { rect: {x,y,w,h}, leader: boolean }> }}
  */
-export function placeLabels({ items, viewport, protectedRects = [], rooms = [], modes = ['full', 'compact'], margin = 8 }) {
+export function placeLabels({ items, viewport, protectedRects = [], avoidRects = [], rooms = [], modes = ['full', 'compact'], margin = 8 }) {
   const bounds = { x: margin, y: margin, w: viewport.width - margin * 2, h: viewport.height - margin * 2 };
-  const context = { bounds, blocked: protectedRects, rooms, anchors: items.map((item) => ({ id: item.id, ...item.anchor })) };
-  for (const mode of modes) {
-    const result = search(items, mode, context);
-    if (result) {
-      return {
-        mode,
-        ok: true,
-        placements: new Map(result.map(({ id, rect, leader }) => [id, { rect, leader: Boolean(leader) }])),
-      };
+  const anchors = items.map((item) => ({ id: item.id, ...item.anchor }));
+  const attempts = [{ blocked: [...protectedRects, ...avoidRects], soft: [] }];
+  if (avoidRects.length) attempts.push({ blocked: protectedRects, soft: avoidRects });
+  for (const attempt of attempts) {
+    const context = { bounds, rooms, anchors, ...attempt };
+    for (const mode of modes) {
+      const result = search(items, mode, context);
+      if (result) {
+        return {
+          mode,
+          ok: true,
+          avoided: attempt.soft.length === 0,
+          placements: new Map(result.map(({ id, rect, leader }) => [id, { rect, leader: Boolean(leader) }])),
+        };
+      }
     }
   }
   // 空間真的不夠：精簡名牌放在錨點上並限制在畫面內，讓名稱至少可讀。

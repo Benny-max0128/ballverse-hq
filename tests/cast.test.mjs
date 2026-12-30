@@ -129,9 +129,18 @@ function hexRgb(hex) {
 }
 
 test('貼圖：南極白色區給衣服用（純白），臉部有深色線條與亮點', () => {
-  for (const role of ['manager', 'video', 'staff-b']) {
-    // 用正式解析度（512×256）：眼睛亮點只有幾個像素大
-    const model = createCastModel(role, { color: colorOf(role) });
+  // 第 4B 階段起工作人員正式貼圖縮小為 256×128（每位 0.33 MB），眼睛亮點每眼剩 1 個像素；
+  // 512×256 仍要符合 4A 的設計（每眼數個像素）。
+  const cases = [
+    ['manager', undefined, 4],
+    ['video', undefined, 4],
+    ['staff-b', { width: 512, height: 256 }, 4],
+    ['staff-a', undefined, 2],
+    ['staff-b', undefined, 2],
+    ['staff-c', undefined, 2],
+  ];
+  for (const [role, textureSize, minSparkle] of cases) {
+    const model = createCastModel(role, { color: colorOf(role), textureSize });
     const { image } = model.textures.open;
     const { width, height, data } = image;
     // 最下面一列（緯度 −90°）到白色區邊界都是白色
@@ -151,7 +160,7 @@ test('貼圖：南極白色區給衣服用（純白），臉部有深色線條�
       if (lum > 240 && i > width * capRows * 4 * 2) sparkle += 1;
     }
     assert.ok(ink > 20, `${role} 臉上沒有深色線條`);
-    assert.ok(sparkle >= 4, `${role} 眼睛沒有亮點`);
+    assert.ok(sparkle >= minSparkle, `${role} 眼睛沒有亮點（${width}×${height}：${sparkle}）`);
     model.dispose();
   }
 });

@@ -33,12 +33,12 @@ export function createRoomLabels(layer, leaderLayer, content, order) {
   /**
    * @param {{ anchors: {id,x,y}[], viewport: {width,height}, protectedRects: {x,y,w,h}[] }} input
    */
-  function update({ anchors, viewport, protectedRects, rooms, modes }) {
+  function update({ anchors, viewport, protectedRects, avoidRects, rooms, modes }) {
     const items = anchors.map((anchor) => {
       const label = labels.get(anchor.id);
       return { id: anchor.id, anchor, full: measure(label, false), compact: measure(label, true) };
     });
-    const result = placeLabels({ items, viewport, protectedRects, rooms, modes });
+    const result = placeLabels({ items, viewport, protectedRects, avoidRects, rooms, modes });
     leaderLayer.setAttribute('viewBox', `0 0 ${viewport.width} ${viewport.height}`);
     leaderLayer.replaceChildren();
     for (const item of items) {

@@ -1,10 +1,24 @@
 // 效能面板（網址加 ?debug 才出現）。
 // 分開記錄「靜態按需渲染」、「連續渲染 10 秒測試」（每格都重算陰影的壓力測試）
 // 與第 3 階段的「自動巡迴」：球球用真的尋路與碰撞走過各房間，這才是實際遊玩的負擔。
+// 第 4 階段加入「NPC 巡訪」（走到九位 NPC 旁邊）與 NPC 載入、模型統計，並依 iPhone 標準判定是否達標。
 // 各項結果不可互相代替。
+import { PROXIMITY } from '../interaction/proximity.js';
+import { getNpcTourRoute } from '../interaction/tour.js';
 
 const TEST_SECONDS = 10;
 const TOUR_SECONDS = 30;
+/** iPhone 驗收標準（使用者確認）：平均 ≥ 30 FPS、每秒最低 ≥ 24 FPS、95% 格時間 ≤ 50 ms。 */
+export const TARGET = { avgFps: 30, minFps: 24, p95: 50 };
+
+/** 依標準判定一次測試；回傳 { pass, misses: string[] }。 */
+export function judge({ avgFps, minFps, p95 }) {
+  const misses = [];
+  if (!(avgFps >= TARGET.avgFps)) misses.push(`平均 ${avgFps.toFixed(1)} < ${TARGET.avgFps}`);
+  if (!(minFps >= TARGET.minFps)) misses.push(`每秒最低 ${minFps} < ${TARGET.minFps}`);
+  if (!(p95 <= TARGET.p95)) misses.push(`p95 ${p95.toFixed(1)} ms > ${TARGET.p95} ms`);
+  return { pass: misses.length === 0, misses };
+}
 
 /** 一段時間內每格的時間點 → 平均 FPS、每秒最低 FPS、95% 格時間。 */
 export function frameStats(frames, start, seconds) {
@@ -50,7 +64,7 @@ function transferSummary() {
   };
 }
 
-export function createPerfMonitor(container, scene, { buildId, timings, play = null, onLayoutChange }) {
+export function createPerfMonitor(container, scene, { buildId, timings, play = null, npcs = null, onLayoutChange }) {
   const panel = document.createElement('section');
   panel.className = 'perf-panel';
   panel.setAttribute('aria-label', '效能資訊');
@@ -89,16 +103,20 @@ export function createPerfMonitor(container, scene, { buildId, timings, play = n
   const routeButton = document.createElement('button');
   routeButton.type = 'button';
   routeButton.textContent = '完整路線測試';
+  const npcButton = document.createElement('button');
+  npcButton.type = 'button';
+  npcButton.textContent = 'NPC 巡訪';
   const actions = document.createElement('div');
   actions.className = 'perf-actions';
-  actions.append(...(play ? [tourButton, routeButton] : []), testButton, copyButton);
+  actions.append(...(play ? [tourButton, routeButton] : []), ...(play && npcs ? [npcButton] : []), testButton, copyButton);
   panel.append(header, output, actions);
   container.append(panel);
   setCollapsed(collapsed);
 
   let test = null; // { frames: number[], start, done, result }
-  /** 自動巡迴的紀錄，以 'tour'（30 秒）與 'route'（完整路線）分開。 */
-  const tours = { tour: null, route: null };
+  /** 自動巡迴的紀錄，以 'tour'（30 秒）、'route'（完整路線）與 'npc'（NPC 巡訪）分開。 */
+  const tours = { tour: null, route: null, npc: null };
+  const TOUR_NAMES = { tour: '巡迴', route: '路線', npc: 'NPC 巡訪' };
   let touring = null;
 
   function summary(bucket) {
@@ -166,6 +184,8 @@ export function createPerfMonitor(container, scene, { buildId, timings, play = n
       '',
       ...(play ? tourLines('tour', `【自動巡迴 ${TOUR_SECONDS} 秒】（真的尋路與碰撞，依序走過各房間；30 秒走不完全部區域）`) : []),
       ...(play ? tourLines('route', '【完整路線測試】（大廳 → 六間房 → 室外球場，一般速度 3.2 m/s 走完為止）') : []),
+      ...(play && npcs ? tourLines('npc', '【NPC 巡訪】（依序走到九位 NPC 旁邊的聊天距離內：揮手、名字、完整模型與動作都會出現）') : []),
+      ...(npcs ? npcLines() : []),
       '【觀察】（請補充：是否破版、閃爍、招牌是否清楚、發燙或卡頓）',
     ];
     return lines.join('\n');
@@ -189,14 +209,37 @@ export function createPerfMonitor(container, scene, { buildId, timings, play = n
       `到達：${tr.reached.join('、') || '—'}${tr.failed.length ? `；失敗：${tr.failed.join('、')}` : ''}`,
       `經過區域：${tr.zones.join(' → ') || '—'}`,
       `卡住後重新規劃 ${tr.replans} 次、被擋住停下 ${tr.blocked} 次；碰撞重疊最大 ${(r.maxPenetration * 1000).toFixed(2)} mm`,
+      ...(r.npc ? [`NPC：同時播動作最多 ${r.npc.live} 位、完整模型最多 ${r.npc.near} 位；揮手 ${r.npc.waves} 次`] : []),
+      verdictLine(r),
       tr.cancelled ? '⚠ 測試被手動操作或切到背景中斷，這次結果不可靠，請重測。' : '',
       tr.timedOut ? `（到 ${TOUR_SECONDS} 秒停止）` : '',
       '',
     ].filter((line, i, all) => line !== '' || i === all.length - 1);
   }
 
+  function verdictLine(r) {
+    const { pass, misses } = judge(r);
+    return `判定（iPhone 標準：平均 ≥ ${TARGET.avgFps}、每秒最低 ≥ ${TARGET.minFps} FPS、p95 ≤ ${TARGET.p95} ms）：${pass ? '✅ 達標' : `❌ 未達標（${misses.join('；')}）`}；只代表這台裝置這一次的結果`;
+  }
+
+  function npcLines() {
+    const st = npcs.cast.stats();
+    const t = npcs.timeline;
+    const ms = (value) => (value === null || value === undefined ? '—' : `${value.toFixed(0)} ms`);
+    return [
+      '【NPC】',
+      `建立 ${st.built}/${st.total} 位：首次畫出 3D ${ms(scene.stats.firstFrameAt)} → 開始建立 ${ms(t.scheduledAt)} → 全部完成 ${ms(t.readyAt)}（自開啟頁面起算）`,
+      `每位建立 平均 ${(st.built ? st.buildMs / st.built : 0).toFixed(1)} ms、最長 ${st.maxBuildMs.toFixed(1)} ms（一次只建一位，中間讓畫面先畫）`,
+      `三角形：完整模型合計 ${st.nearTriangles}、簡化模型合計 ${st.farTriangles}；目前完整 ${st.levels.near} 位、簡化 ${st.levels.far} 位、播動作 ${st.live} 位`,
+      `互動：聊天 ${npcs.stats.chats} 次、揮手 ${npcs.stats.waves} 次、點 NPC 走過去 ${npcs.stats.approaches} 次（失敗 ${npcs.stats.approachFailed}）`,
+      '',
+    ];
+  }
+
   function startTour(key) {
     if (!play || touring || (test && !test.result)) return;
+    if (key === 'npc' && !npcs?.cast.ready) return;
+    npcs?.closeChat();
     const before = { ...scene.stats.active };
     const record = {
       key,
@@ -207,12 +250,15 @@ export function createPerfMonitor(container, scene, { buildId, timings, play = n
       calls: 0,
       triangles: 0,
       result: null,
+      npc: npcs ? { live: 0, near: 0, waves: npcs.stats.waves, sampledAt: 0 } : null,
     };
     tours[key] = record;
     touring = record;
     play.stats.maxPenetration = 0;
+    const route = key === 'npc' ? getNpcTourRoute(npcs.members, play.world.nav, play.mover.state, PROXIMITY.enter - 0.08) : undefined;
     play.startTour({
       limitSeconds: key === 'tour' ? TOUR_SECONDS : Infinity,
+      route,
       onDone: (tour) => {
         const seconds = (performance.now() - record.start) / 1000;
         const after = scene.stats.active;
@@ -229,6 +275,7 @@ export function createPerfMonitor(container, scene, { buildId, timings, play = n
           pixelRatio: scene.renderer.getPixelRatio(),
           maxPenetration: play.stats.maxPenetration,
           tour: { ...tour, pathMs: [...tour.pathMs] },
+          npc: record.npc ? { live: record.npc.live, near: record.npc.near, waves: npcs.stats.waves - record.npc.waves } : null,
         };
         touring = null;
         draw();
@@ -239,6 +286,7 @@ export function createPerfMonitor(container, scene, { buildId, timings, play = n
 
   tourButton.addEventListener('click', () => startTour('tour'));
   routeButton.addEventListener('click', () => startTour('route'));
+  npcButton.addEventListener('click', () => startTour('npc'));
 
   function draw() {
     lastDraw = performance.now();
@@ -251,11 +299,15 @@ export function createPerfMonitor(container, scene, { buildId, timings, play = n
     ];
     if (touring) {
       const t = play.tour?.result;
-      lines.push(`${touring.key === 'tour' ? '自動巡迴' : '完整路線'}：${t ? t.elapsed.toFixed(0) : 0} 秒，到達 ${t?.reached.length ?? 0} 處`);
+      lines.push(`${TOUR_NAMES[touring.key]}：${t ? t.elapsed.toFixed(0) : 0} 秒，到達 ${t?.reached.length ?? 0} 處`);
     }
-    for (const key of ['tour', 'route']) {
+    if (npcs) {
+      const st = npcs.cast;
+      lines.push(st.ready ? `NPC ${st.actors.length} 位已就緒` : `NPC 建立中 ${st.actors.length}/${npcs.members.length}`);
+    }
+    for (const key of ['tour', 'route', 'npc']) {
       const r = tours[key]?.result;
-      if (r) lines.push(`${key === 'tour' ? '巡迴' : '路線'}：平均 ${r.avgFps.toFixed(1)}、最低 ${r.minFps} FPS、p95 ${r.p95.toFixed(0)} ms`);
+      if (r) lines.push(`${TOUR_NAMES[key]}：平均 ${r.avgFps.toFixed(1)}、最低 ${r.minFps} FPS、p95 ${r.p95.toFixed(0)} ms ${judge(r).pass ? '✅' : '❌'}`);
     }
     if (test) {
       const elapsed = (performance.now() - test.start) / 1000;
@@ -331,11 +383,22 @@ export function createPerfMonitor(container, scene, { buildId, timings, play = n
         touring.frames.push(now);
         touring.calls = Math.max(touring.calls, scene.stats.calls);
         touring.triangles = Math.max(touring.triangles, scene.stats.triangles);
+        if (touring.npc && now - touring.npc.sampledAt > 200) {
+          touring.npc.sampledAt = now;
+          let live = 0;
+          let near = 0;
+          for (const actor of npcs.cast.actors) {
+            if (actor.live) live += 1;
+            if (actor.model.lod === 'near') near += 1;
+          }
+          touring.npc.live = Math.max(touring.npc.live, live);
+          touring.npc.near = Math.max(touring.npc.near, near);
+        }
       }
       // 面板文字每秒更新幾次就好，避免每格改 DOM
       if (now - lastDraw > 250 || !touring) draw();
     },
-    /** @param {'tour' | 'route'} key */
+    /** @param {'tour' | 'route' | 'npc'} key */
     startTour,
     tours,
     report,

@@ -1,0 +1,270 @@
+// NPC 互動：接近判斷、揮手、聊天按鈕與打字機對話、點 NPC 走到旁邊。
+// 3D 模型在 characters/cast.js；介面在 ui/chatUi.js；這裡只負責把狀態接起來。
+// 聊天中：球球停下、所有移動輸入清空並停用，手機搖桿隱藏；關閉後馬上可以繼續走。
+import { castMembers, createCast } from '../characters/cast.js';
+import { createChatUi } from '../ui/chatUi.js';
+import { createTypewriter } from './dialogue.js';
+import { approachNpc } from './npcApproach.js';
+import { PROXIMITY, createProximity } from './proximity.js';
+
+/**
+ * 首次畫面出現後，等這麼久才開始建立 NPC（ms），之後每位之間留一點空檔讓畫面先畫。
+ * 球球正在走或鏡頭正在切換時先不建（每位約 15–45 ms，會讓走路掉幾格），最多等 defer 毫秒。
+ */
+export const CAST_SCHEDULE = { startDelay: 250, gap: 40, retry: 120, defer: 2000 };
+
+/** 對話內容：部門長說部門的 job，總管說公司的 mission（前面加「使命」標籤）。全部讀 company.json。 */
+export function dialogueContent(member, data) {
+  if (member.role === 'manager') {
+    return { name: member.name, subtitle: `${member.roomName}｜${member.title}`, label: '使命', text: data.company.mission, color: member.color };
+  }
+  return { name: member.name, subtitle: `${member.roomName}｜${member.title}`, label: '', text: member.department.job, color: member.color };
+}
+
+/**
+ * @param {{ scene: object, data: object, hud: object, shell: HTMLElement, reducedMotion?: boolean,
+ *   onChatChange?: (open: boolean) => void }} options
+ */
+export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onChatChange }) {
+  const members = castMembers(data);
+  const cast = createCast(scene.scene, members, { reducedMotion });
+  const proximity = createProximity(members);
+  let play = null;
+  let reduced = reducedMotion;
+  let target = null; // 可以聊天的對象（球球在旁邊）
+  let chat = null; // { member, typewriter }
+  let approaching = null; // 點 NPC 後正在走過去的對象
+  let clock = 0;
+  const timeline = { scheduledAt: null, readyAt: null };
+  const stats = { chats: 0, waves: 0, approaches: 0, approachFailed: 0, typeMs: [] };
+
+  const ui = createChatUi(shell, {
+    touch: hud.touch,
+    onOpen: () => openChat(),
+    onPrimary: () => primary(),
+    onSkip: () => skip(),
+    onClose: () => closeChat(),
+  });
+
+  function setTarget(member) {
+    if (target === member) return;
+    target = member;
+    ui.setTarget(chat ? null : member);
+    if (member) placeTag();
+  }
+
+  function placeTag() {
+    if (!target || chat) return;
+    const p = cast.headPoint(target.role, scene.camera, scene.viewport);
+    if (p) ui.placeTag(p.x, p.y);
+  }
+
+  function openChat(member = target) {
+    if (!member || member.talk !== 'chat' || chat || !play?.enabled) return false;
+    const content = dialogueContent(member, data);
+    chat = { member, typewriter: createTypewriter(content.text, { reducedMotion: reduced }), openedAt: performance.now() };
+    approaching = null;
+    play.setLocked(true);
+    play.mover.faceToward(member.wx, member.wz);
+    hud.root.classList.add('is-chatting');
+    cast.setTalking(member.role, true);
+    ui.open(content);
+    ui.setText(chat.typewriter.text, chat.typewriter.done);
+    stats.chats += 1;
+    scene.wake();
+    onChatChange?.(true);
+    return true;
+  }
+
+  function skip() {
+    if (!chat || chat.typewriter.done) return;
+    chat.typewriter.skip();
+    ui.setText(chat.typewriter.text, true);
+  }
+
+  function primary() {
+    if (!chat) return;
+    if (!chat.typewriter.done) skip();
+    else closeChat();
+  }
+
+  function closeChat() {
+    if (!chat) return;
+    const { member } = chat;
+    chat = null;
+    ui.close();
+    cast.setTalking(member.role, false);
+    hud.root.classList.remove('is-chatting');
+    play?.setLocked(false);
+    ui.setTarget(target);
+    placeTag();
+    if (target) ui.button.focus({ preventScroll: true });
+    scene.wake();
+    onChatChange?.(false);
+  }
+
+  // 鍵盤：空白鍵開始聊天、略過打字或結束聊天；Esc 關閉。焦點在按鈕上時交給按鈕自己處理，不重複觸發。
+  function onKeyDown(event) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const onButton = event.target instanceof Element && event.target.closest('button, a, input, textarea, select');
+    if (chat) {
+      if (event.code === 'Escape') {
+        event.preventDefault();
+        closeChat();
+      } else if ((event.code === 'Space' || event.code === 'Enter') && !onButton) {
+        event.preventDefault();
+        if (!event.repeat) primary();
+      }
+      return;
+    }
+    if (event.code === 'Space' && !onButton && target && play?.enabled) {
+      event.preventDefault();
+      if (!event.repeat) openChat();
+    }
+  }
+  window.addEventListener('keydown', onKeyDown);
+
+  // 點對話框外面（場景）關閉對話；不讓這一下變成點地板
+  function onPointerDown(event) {
+    if (!chat || !(event.target instanceof Element)) return;
+    if (event.target.closest('.chat-dialog, .hq-bar, .perf-panel')) return;
+    if (!event.target.closest('.hq-stage, .hud, .hq-labels, .npc-tag')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeChat();
+  }
+  shell.addEventListener('pointerdown', onPointerDown, true);
+
+  /** 首次畫面出現後分批建立：一次一位，中間讓畫面先畫，切到背景時暫停。 */
+  function scheduleBuild() {
+    if (timeline.scheduledAt !== null) return;
+    timeline.scheduledAt = performance.now();
+    let waitingSince = null;
+    const busy = () => Boolean(play && (play.mover.moving || scene.rig.transitioning));
+    const step = () => {
+      if (cast.ready) return;
+      if (document.hidden) {
+        setTimeout(step, 250);
+        return;
+      }
+      if (busy()) {
+        waitingSince ??= performance.now();
+        if (performance.now() - waitingSince < CAST_SCHEDULE.defer) {
+          setTimeout(step, CAST_SCHEDULE.retry);
+          return;
+        }
+      }
+      waitingSince = null;
+      cast.buildNext();
+      scene.requestRender();
+      if (cast.ready) timeline.readyAt = performance.now();
+      else setTimeout(step, CAST_SCHEDULE.gap);
+    };
+    setTimeout(step, CAST_SCHEDULE.startDelay);
+  }
+
+  return {
+    cast,
+    members,
+    ui,
+    stats,
+    timeline,
+    proximity,
+    attach(value) {
+      play = value;
+    },
+    scheduleBuild,
+    get chat() {
+      return chat;
+    },
+    get target() {
+      return target;
+    },
+    openChat,
+    closeChat,
+    skip,
+    /**
+     * 每格由 play 呼叫。
+     * @returns {'active' | 'idle' | null} 還需要繼續畫的程度
+     */
+    update(dt, { x, z, roomId, follow, settled, scale, rest, events }) {
+      clock += dt;
+      // 點 NPC 走過去：到了就面向 NPC（不自動開始聊天）
+      if (approaching) {
+        for (const event of events) {
+          if (event.type === 'arrived') {
+            play.mover.faceToward(approaching.wx, approaching.wz);
+            approaching = null;
+          } else if (event.type === 'cancelled' || event.type === 'blocked') {
+            approaching = null;
+          }
+        }
+      }
+      const near = proximity.update(x, z, follow ? roomId : null, clock);
+      for (const spot of near.waves) {
+        if (chat?.member.role === spot.role) continue;
+        cast.wave(spot.role);
+        stats.waves += 1;
+      }
+      // 名字與聊天鍵等鏡頭切換完成（跟隨畫面）才出現，總覽與切換途中不顯示
+      setTarget(follow && settled ? near.current : null);
+      if (chat && follow === false) closeChat();
+      const view = cast.update(dt, { x, z, follow: follow && settled, scale, rest });
+      if (view.changed) scene.requestRender();
+      placeTag();
+      let want = view.animating ? 'idle' : null;
+      if (chat && !chat.typewriter.done) {
+        if (chat.typewriter.update(dt)) ui.setText(chat.typewriter.text, chat.typewriter.done);
+        if (chat.typewriter.done) stats.typeMs.push(performance.now() - chat.openedAt);
+        want = 'idle';
+      }
+      return want;
+    },
+    /**
+     * 點擊：打到 NPC 時走到旁邊（不自動聊天）。回傳 true 表示已處理（不再當成點地板）。
+     * @param {number} sx 畫面座標
+     * @param {number} sy
+     * @param {{ ray: object, distance: number } | null} sceneHit 場景（建築、家具）被點到的位置與距離
+     */
+    tap(sx, sy, ray, sceneHitDistance) {
+      if (!play) return false;
+      let picked = cast.pick(ray);
+      // 被牆或高家具擋在後面的不算
+      if (picked && sceneHitDistance !== null && sceneHitDistance < picked.distance - 0.6) picked = null;
+      // 總覽時角色很小：點在角色附近也算
+      if (!picked) picked = cast.pickNear(sx, sy, scene.camera, scene.viewport, hud.touch ? 14 : 8);
+      if (!picked) return false;
+      const member = picked.actor.member;
+      const maxDistance = member.talk === 'chat' ? PROXIMITY.enter - 0.08 : PROXIMITY.wave - 0.4;
+      const result = approachNpc(member, play.mover, play.world.nav, { maxDistance });
+      stats.approaches += 1;
+      if (!result.ok) {
+        stats.approachFailed += 1;
+        return { ok: false, member };
+      }
+      approaching = member;
+      return { ok: true, member, x: result.x, z: result.z, ms: result.ms };
+    },
+    /** 名牌要避開的 NPC 畫面範圍。 */
+    screenRects() {
+      return cast.screenRects(scene.camera, scene.viewport);
+    },
+    setReducedMotion(value) {
+      reduced = Boolean(value);
+      cast.setReducedMotion(reduced);
+    },
+    /** 切到文字版、失去 3D 時：關閉對話並清掉目前對象。 */
+    reset() {
+      closeChat();
+      proximity.reset();
+      setTarget(null);
+      approaching = null;
+    },
+    dispose() {
+      window.removeEventListener('keydown', onKeyDown);
+      shell.removeEventListener('pointerdown', onPointerDown, true);
+      ui.dispose();
+      cast.dispose();
+    },
+  };
+}

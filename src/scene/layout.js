@@ -164,6 +164,40 @@ export const ROOMS = [
   },
 ];
 
+/**
+ * 第 4 階段 NPC 的站位（房間座標，m）。名字、工作內容一律在執行時讀 company.json，這裡只有位置。
+ * - role：角色鍵（castDesign：manager、部門 ID、staff-a/b/c）。
+ * - talk：'chat' 可以聊天（部門長、總管）；'wave' 只會揮手（工作人員）。
+ * - yaw：朝向（0 = 面向 +z 南方，π/2 = 東方）。
+ * - r：碰撞圓半徑：涵蓋身體與動作中伸出去的道具，球球不會碰到道具。
+ * - seat：坐在哪個座位；座位本身已是障礙物，不另外加碰撞圓（r = 0）。
+ * 站位避開門口淨空區與老闆室南北穿越道（tests/npc.test.mjs 檢查）。
+ */
+export const NPC_SPOTS = [
+  { role: 'manager', roomId: BOSS_ROOM_ID, x: 8.75, z: 4.9, yaw: 0.3, talk: 'chat', r: 0.5 },
+  { role: 'data', roomId: 'data', x: 8.25, z: 4.8, yaw: 0.5, talk: 'chat', r: 0.5 },
+  { role: 'schedule', roomId: 'schedule', x: 2.6, z: 4.9, yaw: 1.0, talk: 'chat', r: 0.52 },
+  { role: 'design', roomId: 'design', x: 7.0, z: 3.15, yaw: 1.9, talk: 'chat', r: 0.66 },
+  { role: 'video', roomId: 'video', x: 3.05, z: 4.5, yaw: 0.6, talk: 'chat', r: 0.52 },
+  { role: 'social', roomId: 'social', x: 4.0, z: 4.2, yaw: 0.5, talk: 'chat', r: 0.58 },
+  { role: 'staff-a', roomId: 'schedule', x: 1.6, z: 2.87, yaw: Math.PI, talk: 'wave', r: 0, seat: 'schedule-seat-1' },
+  { role: 'staff-b', roomId: 'schedule', x: 8.4, z: 2.87, yaw: Math.PI, talk: 'wave', r: 0, seat: 'schedule-seat-3' },
+  { role: 'staff-c', roomId: 'schedule', x: 8.1, z: 5.1, yaw: Math.PI / 2, talk: 'wave', r: 0.6 },
+];
+
+/** NPC 站位的建築座標（wx, wz）。 */
+export function getNpcSpots() {
+  return NPC_SPOTS.map((spot) => {
+    const room = getRoom(spot.roomId);
+    return { ...spot, wx: room.x + spot.x, wz: room.z + spot.z };
+  });
+}
+
+/** NPC 的碰撞圓（坐著的工作人員由座位擋住，不另外加）。 */
+export function getNpcCircles() {
+  return getNpcSpots().filter((spot) => spot.r > 0).map((spot) => ({ id: `npc-${spot.role}`, x: spot.wx, z: spot.wz, r: spot.r }));
+}
+
 /** 走道、大廳與房間之間的花台；家具座標為建築座標。 */
 export const AREAS = [
   { id: 'corridor-north', kind: 'corridor', x: 0, z: 8, w: 32, d: 2 },
@@ -428,7 +462,7 @@ export function getBoundaryBoxes() {
 }
 
 /**
- * 碰撞與點地尋路共用的全部障礙物：矩形（牆、家具、地基邊緣、樹籬、緣石、模型台邊界）與圓形（樹）。
+ * 碰撞與點地尋路共用的全部障礙物：矩形（牆、家具、地基邊緣、樹籬、緣石、模型台邊界）與圓形（樹、NPC）。
  * @returns {{ boxes: { id: string, rect: number[], h: number }[], circles: { id: string, x: number, z: number, r: number }[] }}
  */
 export function getObstacles() {
@@ -440,7 +474,10 @@ export function getObstacles() {
       ...HEDGES.map(({ id, rect, h }) => ({ id, rect, h })),
       ...getBoundaryBoxes(),
     ],
-    circles: TREES.map(({ id, x, z, s }) => ({ id, x, z, r: TREE_COLLISION_RADIUS * s })),
+    circles: [
+      ...TREES.map(({ id, x, z, s }) => ({ id, x, z, r: TREE_COLLISION_RADIUS * s })),
+      ...getNpcCircles(),
+    ],
   };
 }
 

@@ -1,5 +1,7 @@
 // 總部畫面：3D 總部＋浮動名牌＋文字版切換；3D 無法使用時自動改用文字版。
 // 第 3 階段加入球球的操作（play.js）與遊戲介面（hud.js）：總覽時顯示名牌，跟隨球球時收起名牌。
+// 第 4 階段加入九位 NPC 與聊天（npcs.js）：首次畫面出現後才分批建立；名牌避開 NPC。
+import { createNpcs } from '../interaction/npcs.js';
 import { createPlay } from '../interaction/play.js';
 import { createScene } from '../scene/createScene.js';
 import { ROOMS } from '../scene/layout.js';
@@ -66,8 +68,10 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
   let perf = null;
   let play = null;
   let hud = null;
+  let npcs = null;
 
   function showText(message = '', canReturn = true) {
+    npcs?.reset();
     play?.setEnabled(false);
     textView.hidden = false;
     shell.classList.add('is-text');
@@ -94,7 +98,11 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
       container: stage,
       data,
       onContextLost: () => showText(CONTEXT_LOST, false),
-      onRender: () => perf?.onRender(),
+      onRender: () => {
+        perf?.onRender();
+        // 首次畫面出現後才開始分批建立 NPC（只排程一次）
+        npcs?.scheduleBuild();
+      },
     });
   } catch (error) {
     console.error(error);
@@ -118,7 +126,12 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
       else if (settled) scheduleLayout();
     },
   });
-  reduceQuery.addEventListener?.('change', () => play.setReducedMotion(reduceQuery.matches));
+  npcs = createNpcs({ scene, data, hud, shell, reducedMotion: reduceQuery.matches });
+  play.attachNpcs(npcs);
+  reduceQuery.addEventListener?.('change', () => {
+    play.setReducedMotion(reduceQuery.matches);
+    npcs.setReducedMotion(reduceQuery.matches);
+  });
 
   const rectOf = (node) => {
     const r = node.getBoundingClientRect();
@@ -152,6 +165,7 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
     labels.update({
       anchors: scene.projectAnchors(),
       viewport: { width, height },
+      avoidRects: npcs.screenRects(),
       protectedRects: [
         ...scene.mainPropRects(),
         play.playerRect(),
@@ -179,7 +193,7 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
 
   if (debug) {
     const { createPerfMonitor } = await import('../scene/perfMonitor.js');
-    perf = createPerfMonitor(shell, scene, { buildId, timings, play, onLayoutChange: scheduleLayout });
+    perf = createPerfMonitor(shell, scene, { buildId, timings, play, npcs, onLayoutChange: scheduleLayout });
     scheduleLayout();
     window.__ballverse = {
       scene,
@@ -201,7 +215,8 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
       perf,
       play,
       hud,
+      npcs,
     };
   }
-  return { mode: '3d', scene, play };
+  return { mode: '3d', scene, play, npcs };
 }

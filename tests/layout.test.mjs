@@ -140,7 +140,7 @@ test('室外球場：籃框在西側底線外、置中，籃圈位置符合半�
 });
 
 // ---------- 第 3B 階段：室外動線 ----------
-import { COURT, COURT_BORDER, DIORAMA, HEDGES, PATH, PLINTH, RAMP, RAMP_CURBS, SPAWN, TREES, TREE_COLLISION_RADIUS, getObstacles, groundHeight } from '../src/scene/layout.js';
+import { COURT, COURT_BORDER, DIORAMA, HEDGES, PATH, PLINTH, RAMP, RAMP_CURBS, SPAWN, TREES, TREE_COLLISION_RADIUS, getNpcCircles, getObstacles, groundHeight } from '../src/scene/layout.js';
 
 test('室外：樹不壓到建築、步道、緩坡與球場，而且都在模型台內', () => {
   const keepOut = [
@@ -172,7 +172,10 @@ test('室外：起點不在障礙物裡；碰撞障礙物包含牆、家具、�
   const { boxes, circles } = getObstacles();
   const ids = boxes.map((b) => b.id);
   for (const prefix of ['exterior-', 'plinth-', 'hedge-', 'ramp-curb-', 'edge-']) assert.ok(ids.some((id) => id.startsWith(prefix)), prefix);
-  assert.equal(circles.length, TREES.length);
+  // 第 4 階段：站著的 NPC 也是圓形障礙物（坐著的工作人員在椅子上，椅子本身已是障礙物）
+  const npcCircles = getNpcCircles();
+  assert.equal(circles.length, TREES.length + npcCircles.length);
+  assert.ok(npcCircles.length === 7 && npcCircles.every((c) => circles.some((o) => o.id === c.id)));
   for (const { rect: [x1, z1, x2, z2] } of boxes) {
     const dx = Math.max(x1 - SPAWN.x, 0, SPAWN.x - x2);
     const dz = Math.max(z1 - SPAWN.z, 0, SPAWN.z - z2);

@@ -1,5 +1,6 @@
 // 第 3 階段的操作：鍵盤、手機搖桿、點地板移動，接到球球的移動、鏡頭跟隨、區域判定與提示。
 // 所有輸入在離開畫面（切換 App、轉向、失去焦點、開啟文字版）時清空並停下，不會自己繼續走。
+// 第 4 階段：NPC（npcs.js）每格由這裡一起更新；聊天時鎖住移動輸入，但手指拖動仍不會捲動整頁。
 import { createPlayer } from '../characters/player.js';
 import { createGestures } from '../controls/gestures.js';
 import { createJoystick } from '../controls/joystick.js';
@@ -17,7 +18,7 @@ const REST_FADE_SECONDS = 0.8;
 const WHEEL_ZOOM = 0.0015;
 const KEY_ZOOM = 1.15;
 /** 遊戲畫面上仍可用手指捲動的區域。 */
-const SCROLLABLE = '.text-view, .perf-panel';
+const SCROLLABLE = '.text-view, .perf-panel, .chat-dialog';
 
 export const MESSAGES = {
   enter: (name) => `你進入了：${name}`,
@@ -38,6 +39,10 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
   scene.setFollowTarget(mover.state);
 
   let enabled = true;
+  // 聊天中：不能移動（輸入清空、搖桿隱藏），但遊戲畫面仍在，頁面不可被手指拖動
+  let locked = false;
+  const canMove = () => enabled && !locked;
+  let npcs = null;
   // 待機時間用真實時間計算：畫面很慢時每格 dt 會被限制在 0.1 秒，不能用累加 dt
   let lastActiveAt = performance.now();
   let idle = 0;
@@ -77,14 +82,14 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
   }
 
   const keyboard = createKeyboard({
-    enabled: () => enabled,
+    enabled: canMove,
     onChange: activity,
     onZoom: (direction) => zoom(direction < 0 ? 1 / KEY_ZOOM : KEY_ZOOM),
   });
-  const joystick = createJoystick({ ...hud.joystick, enabled: () => enabled, onChange: activity });
+  const joystick = createJoystick({ ...hud.joystick, enabled: canMove, onChange: activity });
   const gestures = createGestures({
     element: scene.canvas,
-    enabled: () => enabled,
+    enabled: canMove,
     blocked: () => joystick.active,
     onTap: tapTo,
     onPinch: (ratio) => zoom(1 / ratio),
@@ -92,7 +97,7 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
   });
 
   function zoom(factor) {
-    if (!enabled || rig.mode !== 'follow') return;
+    if (!canMove() || rig.mode !== 'follow') return;
     rig.zoomBy(factor);
     cameraDirty = true;
     activity();
@@ -106,10 +111,25 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
   }
 
   function tapTo(x, y) {
-    if (!enabled) return;
+    if (!canMove()) return;
     activity();
     cancelTour();
     const hit = scene.pick(x, y);
+    // 點到 NPC：走到旁邊（不自動開始聊天）
+    const npc = npcs?.tap(x, y, scene.pickRay(x, y), hit?.distance ?? null);
+    if (npc) {
+      if (npc.ms !== undefined) stats.pathMs.push(npc.ms);
+      if (!npc.ok) {
+        stats.unreachable += 1;
+        player.hideMarker();
+        hud.showMiss(x, y);
+        toast(MESSAGES.unreachable, 'warn');
+        return;
+      }
+      player.hideMarker();
+      setView('follow');
+      return;
+    }
     const here = world.nav.componentAt(mover.state.x, mover.state.z);
     const target = tapTarget(hit, (floor) => here >= 0 && world.nav.componentAt(floor.x, floor.z) === here);
     const result = target ? mover.goTo(target.x, target.z) : { ok: false, ms: 0 };
@@ -182,7 +202,7 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
 
   let lastBlend = rig.blend;
   function onFrame(dt, now = performance.now()) {
-    const input = enabled ? readManual() : null;
+    const input = canMove() ? readManual() : null;
     const hasInput = Boolean(input && input.m > 0);
     if (hasInput && rig.mode === 'overview') setView('follow');
     const before = { x: mover.state.x, y: mover.state.y, z: mover.state.z, yaw: mover.state.yaw };
@@ -218,6 +238,7 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
     }
 
     let cameraMoving = false;
+    const wasFollowing = rig.blend === 1;
     if (rig.mode === 'follow' || rig.blend > 0) {
       cameraMoving = rig.update(dt, s) || cameraDirty;
       cameraDirty = false;
@@ -230,9 +251,22 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
     }
     lastBlend = rig.blend;
 
+    const npcWant = npcs
+      ? npcs.update(dt, {
+          x: s.x,
+          z: s.z,
+          roomId: zones.current?.kind === 'room' ? zones.current.id : null,
+          follow: rig.mode === 'follow',
+          settled: wasFollowing && rig.blend === 1,
+          scale: rig.scale,
+          rest,
+          events,
+        })
+      : null;
+
     if (moving || player.animating || cameraMoving || rig.transitioning) return 'active';
     if (rig.mode === 'follow' && !reduced && rest < 1) return 'idle';
-    return null;
+    return npcWant;
   }
 
   // 起點：大廳
@@ -259,10 +293,27 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
     get idleSeconds() {
       return idle;
     },
-    /** 開啟文字版或面板時停用操作（並清空輸入）。 */
+    get enabled() {
+      return canMove();
+    },
+    /** 開啟文字版時停用操作（並清空輸入）；文字版可以正常捲動。 */
     setEnabled(value) {
       enabled = Boolean(value);
       if (!enabled) clearInput();
+    },
+    /** 聊天時鎖住移動（並清空輸入）；畫面仍是遊戲，手指拖動不捲動頁面。 */
+    setLocked(value) {
+      locked = Boolean(value);
+      if (locked) clearInput();
+      activity();
+    },
+    get locked() {
+      return locked;
+    },
+    /** 接上 NPC（npcs.js）：每格一起更新、點擊先判斷 NPC。 */
+    attachNpcs(value) {
+      npcs = value;
+      npcs?.attach(this);
     },
     setReducedMotion(value) {
       reduced = Boolean(value);
@@ -276,12 +327,12 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
       return player.screenRect(scene.camera, scene.viewport);
     },
     /**
-     * 自動巡迴（效能測試）：用真的尋路與碰撞依序走過六間房與球場。
-     * @param {{ limitSeconds?: number, onDone?: (result: object) => void }} [options]
+     * 自動巡迴（效能測試）：用真的尋路與碰撞依序走過六間房與球場（或指定的路線）。
+     * @param {{ limitSeconds?: number, route?: { id: string, x: number, z: number }[], onDone?: (result: object) => void }} [options]
      */
-    startTour({ limitSeconds = Infinity, onDone } = {}) {
+    startTour({ limitSeconds = Infinity, route, onDone } = {}) {
       clearInput();
-      tour = createTour(mover, { limitSeconds });
+      tour = createTour(mover, { limitSeconds, ...(route ? { route } : {}) });
       tourDone = (result) => {
         tourDone = null;
         onDone?.(result);

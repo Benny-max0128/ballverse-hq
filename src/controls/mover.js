@@ -59,6 +59,8 @@ export function createMover(world, start = SPAWN) {
     idleTime: 0,
     path: null, // { points, index, goal: {x,z}, replanned }
     stuck: { time: 0, x: start.x, z: start.z },
+    /** 停下後要面向的方向（例如走到 NPC 旁邊後面向 NPC）；null 表示照常待機 3 秒後轉向鏡頭。 */
+    faceYaw: null,
   };
   const pos = { x: state.x, z: state.z };
   const events = [];
@@ -74,6 +76,7 @@ export function createMover(world, start = SPAWN) {
   function goTo(x, z, options) {
     const result = nav.findPath(state.x, state.z, x, z, options);
     if (!result.ok) return result;
+    state.faceYaw = null;
     const last = result.points[result.points.length - 1];
     setPath(result, { x: last.x, z: last.z });
     return result;
@@ -115,6 +118,7 @@ export function createMover(world, start = SPAWN) {
    */
   function update(dt, manual) {
     events.length = 0;
+    if (manual && manual.m > 0) state.faceYaw = null;
     if (manual && manual.m > 0 && state.path) stopPath('cancelled');
     let input = manual && manual.m > 0 ? manual : null;
     let finalApproach = null;
@@ -161,7 +165,10 @@ export function createMover(world, start = SPAWN) {
       state.yaw += Math.sign(delta) * Math.min(Math.abs(delta), MOVE.turnRate * dt);
     } else if (!input) {
       state.idleTime += dt;
-      if (state.idleTime > MOVE.faceCameraAfter) {
+      if (state.faceYaw !== null && !state.path) {
+        const delta = angleDelta(state.yaw, state.faceYaw);
+        state.yaw += Math.sign(delta) * Math.min(Math.abs(delta), MOVE.turnRate * 0.5 * dt);
+      } else if (state.idleTime > MOVE.faceCameraAfter) {
         const delta = angleDelta(state.yaw, MOVE.cameraYaw);
         state.yaw += Math.sign(delta) * Math.min(Math.abs(delta), MOVE.faceCameraRate * dt);
       }
@@ -206,6 +213,10 @@ export function createMover(world, start = SPAWN) {
     events,
     goTo,
     update,
+    /** 停下後面向 (x, z)（呼叫端在路線結束後設定；手動移動或新路線會取消）。 */
+    faceToward(x, z) {
+      state.faceYaw = Math.atan2(x - state.x, z - state.z);
+    },
     /** 停止一切移動（清空輸入時呼叫）。 */
     halt() {
       if (state.path) stopPath('cancelled');
