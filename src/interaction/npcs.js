@@ -32,7 +32,7 @@ export function shouldShowHello(result) {
  * @param {{ scene: object, data: object, hud: object, shell: HTMLElement, reducedMotion?: boolean,
  *   onChatChange?: (open: boolean) => void, onPanelChange?: () => void }} options
  */
-export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onChatChange, onPanelChange }) {
+export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onChatChange, onPanelChange, audio = null }) {
   const members = castMembers(data);
   const cast = createCast(scene.scene, members, { reducedMotion });
   const proximity = createProximity(members);
@@ -76,6 +76,7 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
     if (chat.member.role === 'manager') ui.showIntro(introModel(data));
     else ui.showPanel(panelModel(chat.member.department, taipeiToday()));
     stats.panels += 1;
+    audio?.play('panelOpen');
     scene.wake();
   }
 
@@ -90,6 +91,7 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
     hud.root.classList.add('is-chatting');
     cast.setTalking(member.role, true);
     if (!reduced) stats.chatWaves += 1; // 聊天開始時的打招呼揮手（不是接近觸發）
+    audio?.play('panelOpen');
     ui.open(content);
     ui.setText(chat.typewriter.text, chat.typewriter.done);
     if (chat.typewriter.done) chat.doneAt = performance.now();
@@ -123,6 +125,7 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
     if (!chat) return;
     const { member } = chat;
     chat = null;
+    audio?.play('panelClose');
     ui.close();
     cast.setTalking(member.role, false);
     hud.root.classList.remove('is-chatting');
@@ -269,7 +272,11 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
       }
       let want = view.animating ? 'idle' : null;
       if (chat && !chat.typewriter.done) {
-        if (chat.typewriter.update(dt)) ui.setText(chat.typewriter.text, chat.typewriter.done);
+        const before = chat.typewriter.text.length;
+        if (chat.typewriter.update(dt)) {
+          ui.setText(chat.typewriter.text, chat.typewriter.done);
+          if (!chat.typewriter.done && Math.floor(chat.typewriter.text.length / 2) > Math.floor(before / 2)) audio?.play('tick');
+        }
         if (chat.typewriter.done) {
           chat.doneAt = performance.now();
           stats.typeMs.push(performance.now() - chat.openedAt);

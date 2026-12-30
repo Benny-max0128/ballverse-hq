@@ -1,6 +1,7 @@
 // 總部畫面：3D 總部＋浮動名牌＋文字版切換；3D 無法使用時自動改用文字版。
 // 第 3 階段加入球球的操作（play.js）與遊戲介面（hud.js）：總覽時顯示名牌，跟隨球球時收起名牌。
 // 第 4 階段加入九位 NPC 與聊天（npcs.js）：首次畫面出現後才分批建立；名牌避開 NPC。
+import { createAudio } from '../audio/engine.js';
 import { createNpcs } from '../interaction/npcs.js';
 import { createPlay } from '../interaction/play.js';
 import { createScene } from '../scene/createScene.js';
@@ -8,6 +9,7 @@ import { ROOMS } from '../scene/layout.js';
 import { getRoomSignContent } from '../scene/signContent.js';
 import { renderCompany } from './renderCompany.js';
 import { preferredLabelModes } from './labelLayout.js';
+import { createAudioControl } from './audioControl.js';
 import { createHud } from './hud.js';
 import { createRoomLabels } from './roomLabels.js';
 
@@ -43,7 +45,22 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
   const title = el('h1', 'hq-title', `${data.company.name} 總部`);
   const toggle = el('button', 'hq-button', '文字版');
   toggle.type = 'button';
-  bar.append(title, toggle);
+  const audio = createAudio();
+  const audioControl = createAudioControl(audio);
+  const actions = el('div', 'hq-actions');
+  actions.append(audioControl.root, toggle);
+  bar.append(title, actions);
+  // 瀏覽器要求先有使用者手勢才能出聲：第一次點、按鍵或觸控時才初始化
+  // iOS Safari 只認 touchend／click 這類手勢：到 AudioContext 真的 running（或確定不能用）才移除監聽
+  const UNLOCK_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'];
+  const tryUnlock = () => {
+    audio.unlock();
+    const { contextState, failed, available } = audio.status;
+    if (contextState === 'running' || failed || !available) {
+      for (const type of UNLOCK_EVENTS) window.removeEventListener(type, tryUnlock, true);
+    }
+  };
+  for (const type of UNLOCK_EVENTS) window.addEventListener(type, tryUnlock, true);
 
   const textView = el('section', 'text-view');
   textView.hidden = true;
@@ -62,6 +79,10 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
 
   shell.append(stage, leaders, labelLayer, bar, textView);
   root.replaceChildren(shell);
+  // 按鈕音效：所有按鈕共用（面板、聊天已有各自的音效，節流會擋掉重疊）
+  shell.addEventListener('click', (event) => {
+    if (event.target.closest?.('button') && !event.target.closest('.audio-control')) audio.play('button');
+  });
 
   let scene = null;
   let labels = null;
@@ -73,6 +94,7 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
   function showText(message = '', canReturn = true) {
     npcs?.reset();
     play?.setEnabled(false);
+    audio.setActive(false);
     textView.hidden = false;
     shell.classList.add('is-text');
     back.hidden = !canReturn;
@@ -86,6 +108,7 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
     textView.hidden = true;
     shell.classList.remove('is-text');
     play?.setEnabled(true);
+    audio.setActive(true);
     toggle.focus();
     scheduleLayout();
   }
@@ -121,12 +144,13 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
     hud,
     roomNames: new Map([...signContent].map(([id, content]) => [id, content.title])),
     reducedMotion: reduceQuery.matches,
+    audio,
     onViewChange: (mode, settled) => {
       if (mode === 'follow') labels.setVisible(false);
       else if (settled) scheduleLayout();
     },
   });
-  npcs = createNpcs({ scene, data, hud, shell, reducedMotion: reduceQuery.matches, onPanelChange: () => scheduleLayout() });
+  npcs = createNpcs({ scene, data, hud, shell, reducedMotion: reduceQuery.matches, audio, onPanelChange: () => scheduleLayout() });
   play.attachNpcs(npcs);
   reduceQuery.addEventListener?.('change', () => {
     play.setReducedMotion(reduceQuery.matches);
@@ -202,6 +226,8 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
     perf = createPerfMonitor(shell, scene, { buildId, timings, play, npcs, onLayoutChange: scheduleLayout });
     scheduleLayout();
     window.__ballverse = {
+      audio,
+      audioControl,
       scene,
       layout,
       labels: () => labels.lastResult,

@@ -30,7 +30,7 @@ export const MESSAGES = {
  * @param {{ scene: object, hud: ReturnType<import('../ui/hud.js').createHud>, roomNames: Map<string, string>,
  *   reducedMotion?: boolean, onViewChange?: (mode: 'overview' | 'follow', settled: boolean) => void }} options
  */
-export function createPlay({ scene, hud, roomNames, reducedMotion = false, onViewChange }) {
+export function createPlay({ scene, hud, roomNames, reducedMotion = false, onViewChange, audio = null }) {
   const world = createWalkWorld();
   const mover = createMover(world);
   const player = createPlayer(scene.scene, { reducedMotion });
@@ -201,6 +201,7 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
   document.addEventListener('touchmove', onPageTouchMove, { passive: false });
 
   let lastBlend = rig.blend;
+  let lastHops = 0;
   function onFrame(dt, now = performance.now()) {
     const input = canMove() ? readManual() : null;
     const hasInput = Boolean(input && input.m > 0);
@@ -227,14 +228,22 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
     idle = Math.max(0, (now - lastActiveAt) / 1000);
     const rest = Math.min(1, Math.max(0, (idle - IDLE_STOP_SECONDS) / REST_FADE_SECONDS));
     player.update(dt, { x: s.x, y: s.y, z: s.z, yaw: s.yaw, speed: s.speed, rest });
+    const hopState = player.animator.state;
+    const hops = hopState.mode === 'walk' ? Math.floor(hopState.hop) : lastHops;
+    if (hops > lastHops) audio?.play('bounce', { rate: 0.95 + (hops % 3) * 0.05 });
+    lastHops = hops;
     stats.maxPenetration = Math.max(stats.maxPenetration, world.collision.penetration(s.x, s.z, world.radius));
 
     const change = zones.update(s.x, s.z);
     if (change) {
       const name = zoneName(change.zone);
       hud.setLocation(name);
+      audio?.setZone(change.zone);
       if (tour && !tour.result.done) tour.result.zones.push(change.zone.id);
-      if (change.zone.kind === 'room' && change.previous) toast(MESSAGES.enter(name), 'enter');
+      if (change.zone.kind === 'room' && change.previous) {
+        toast(MESSAGES.enter(name), 'enter');
+        audio?.play('door');
+      }
     }
 
     let cameraMoving = false;
