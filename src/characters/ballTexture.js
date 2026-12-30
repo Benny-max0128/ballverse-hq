@@ -8,7 +8,7 @@ import { BALL_RADIUS, FACE, HEADBAND, PALETTE, SEAMS } from './ballDesign.js';
 
 const R = BALL_RADIUS;
 
-function hexToRgb(hex) {
+export function hexToRgb(hex) {
   const n = Number.parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
@@ -46,12 +46,12 @@ export function toFacePlane(d, frame = faceFrame()) {
   return { x: R * Math.atan2(dot(d, frame.right), f), y: R * Math.atan2(dot(d, frame.up), f), f };
 }
 
-// ---- 2D 距離函式（負值在形狀內） ----
-function sdEllipse(x, y, rx, ry) {
+// ---- 2D 距離函式（負值在形狀內）；第 4 階段的角色貼圖（castTexture.js）共用 ----
+export function sdEllipse(x, y, rx, ry) {
   return (Math.hypot(x / rx, y / ry) - 1) * Math.min(rx, ry);
 }
 
-function sdArc(x, y, cx, cy, radius, fromDeg, toDeg) {
+export function sdArc(x, y, cx, cy, radius, fromDeg, toDeg) {
   const dx = x - cx;
   const dy = y - cy;
   let angle = (Math.atan2(dy, dx) * 180) / Math.PI;
@@ -66,7 +66,7 @@ function sdArc(x, y, cx, cy, radius, fromDeg, toDeg) {
 }
 
 /** 粗細漸變、略帶弧度的筆畫（眉毛）。 */
-function sdBrow(x, y, a, b, halfWidth, arch) {
+export function sdBrow(x, y, a, b, halfWidth, arch) {
   const ex = b.x - a.x;
   const ey = b.y - a.y;
   const len2 = ex * ex + ey * ey;
@@ -81,14 +81,14 @@ function sdBrow(x, y, a, b, halfWidth, arch) {
   return Math.hypot(x - px, y - py) - width;
 }
 
-function coverage(sd, aa) {
+export function coverage(sd, aa) {
   if (sd <= -aa) return 1;
   if (sd >= aa) return 0;
   const t = (aa - sd) / (2 * aa);
   return t * t * (3 - 2 * t);
 }
 
-function blend(data, k, rgb, alpha) {
+export function blend(data, k, rgb, alpha) {
   if (alpha <= 0) return;
   data[k] += (rgb[0] - data[k]) * alpha;
   data[k + 1] += (rgb[1] - data[k + 1]) * alpha;
@@ -97,7 +97,7 @@ function blend(data, k, rgb, alpha) {
 
 /** 方向空間的雜湊：產生不受貼圖接縫影響的球皮顆粒。 */
 /** 整數座標的固定雜訊（0–1），同樣輸入永遠得到同樣結果。 */
-function hash3(ix, iy, iz) {
+export function hash3(ix, iy, iz) {
   let h = (ix * 374761393 + iy * 668265263 + iz * 2147483647) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   h ^= h >>> 16;

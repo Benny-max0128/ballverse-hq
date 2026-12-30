@@ -17,7 +17,7 @@ import { paintBallTextures, paintBlobShadow, paintHeadbandTexture } from './ball
 const R = BODY.radius;
 const BODY_BOTTOM = BODY.centerY - R;
 
-function dataTexture(pixels, width, height) {
+export function dataTexture(pixels, width, height) {
   const texture = new THREE.DataTexture(pixels, width, height, THREE.RGBAFormat);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;
@@ -44,7 +44,7 @@ function painted(geometry, color) {
   return g;
 }
 
-function placed(geometry, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1 } = {}) {
+export function placed(geometry, { x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1 } = {}) {
   const m = new THREE.Matrix4().compose(
     new THREE.Vector3(x, y, z),
     new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)),
