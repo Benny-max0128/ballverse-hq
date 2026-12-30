@@ -594,6 +594,7 @@ h1 {
 
 /* ---------- 第 4 階段：NPC 名字、聊天鍵與對話框 ---------- */
 .hq.is-text .npc-tag,
+.hq.is-text .npc-hello,
 .hq.is-text .chat-prompt,
 .hq.is-text .chat-dialog {
   display: none;
@@ -603,6 +604,24 @@ h1 {
 .hud.is-chatting .joystick-zone,
 .hud.is-chatting .hud-view {
   display: none;
+}
+
+/* 減少動態效果時，工作人員不揮手：頭上顯示短提示。不是按鈕、不接收點擊、不擋操作 */
+.npc-hello {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  padding: 0.125rem 0.75rem;
+  border-radius: 999px;
+  background: rgb(255 250 242 / 0.96);
+  box-shadow: 0 1px 4px rgb(60 40 20 / 0.22);
+  color: #2f2019;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 .npc-tag {
@@ -623,6 +642,7 @@ h1 {
 }
 
 .npc-tag[hidden],
+.npc-hello[hidden],
 .chat-prompt[hidden],
 .chat-dialog[hidden],
 .chat-hint[hidden],

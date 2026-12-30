@@ -90,6 +90,7 @@ export function createCast(scene, members, { reducedMotion = false } = {}) {
   const byRole = new Map();
   const builds = [];
   let reduced = reducedMotion;
+  let wavesPlayed = 0; // 實際把揮手動畫套到模型上的次數（和「觸發」分開計算）
   let lod = 'far';
   let nearOk = false;
 
@@ -111,7 +112,7 @@ export function createCast(scene, members, { reducedMotion = false } = {}) {
     model.root.position.set(member.wx, y, member.wz);
     model.root.rotation.y = member.yaw;
     model.root.name = `npc-${member.role}`;
-    const actor = { member, model, animator, yaw: member.yaw, talking: false, frozen: false, live: false };
+    const actor = { member, model, animator, yaw: member.yaw, talking: false, frozen: false, live: false, waveSeen: false };
     restPose(actor);
     model.setLod(lod === 'near' ? 'near' : 'far');
     group.add(model.root);
@@ -196,6 +197,10 @@ export function createCast(scene, members, { reducedMotion = false } = {}) {
         }
         if (live) {
           animator.update(dt, { rest });
+          if (animator.waving && !actor.waveSeen) {
+            actor.waveSeen = true;
+            wavesPlayed += 1;
+          }
           applyCastPose(model, animator);
           actor.frozen = false;
           animating = true;
@@ -203,13 +208,21 @@ export function createCast(scene, members, { reducedMotion = false } = {}) {
           restPose(actor);
           changed = true;
         }
+        if (!animator.waving) actor.waveSeen = false;
         actor.live = live;
       }
       return { animating, changed };
     },
-    /** 球球靠近時揮手一次（還沒建好的 NPC 略過）。 */
+    /**
+     * 球球靠近時揮手一次。回傳：'played' 開始播揮手動畫、'static' 減少動態效果（不播動畫，由畫面文字提示）、
+     * 'skipped' 還沒建好（沒有這位 NPC）。
+     */
     wave(role) {
-      byRole.get(role)?.animator.wave();
+      const actor = byRole.get(role);
+      if (!actor) return 'skipped';
+      if (reduced) return 'static';
+      actor.animator.wave();
+      return 'played';
     },
     /** 聊天開始／結束：轉向球球、停下工作動作並揮手。 */
     setTalking(role, value) {
@@ -217,11 +230,17 @@ export function createCast(scene, members, { reducedMotion = false } = {}) {
       if (!actor) return;
       actor.talking = Boolean(value);
       actor.animator.setTalking(actor.talking);
-      if (actor.talking) actor.animator.wave();
+      if (actor.talking && !reduced) actor.animator.wave();
     },
     setReducedMotion(value) {
       reduced = Boolean(value);
       for (const actor of actors) actor.animator.setReducedMotion(reduced);
+    },
+    get reducedMotion() {
+      return reduced;
+    },
+    get wavesPlayed() {
+      return wavesPlayed;
     },
     /**
      * 點擊判定：射線（世界座標）打到的最近 NPC。

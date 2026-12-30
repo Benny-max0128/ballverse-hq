@@ -297,7 +297,7 @@ export function createCastAnimator(role, { reducedMotion = false, phase = 0, see
     const y = arm === 'R' ? CH.armRy : CH.armLy;
     // 球族的手臂是貼在球身下半部的短手套：往外、往上擺到約 60°，再高會陷進球身
     const targetX = -0.25;
-    const targetZ = side * (mascot ? 1.05 : 2.5) + side * (mascot ? 0.85 : 1) * swing;
+    const targetZ = side * (mascot ? 1.05 : 2.5) + side * (mascot ? 0.85 : 1.6) * swing; // 工作人員擺幅加大（遠看才看得出在揮手）
     pose[x] += (targetX - pose[x]) * w;
     pose[y] += (0 - pose[y]) * w;
     pose[z] += (targetZ - pose[z]) * w;
@@ -370,6 +370,10 @@ export function createCastAnimator(role, { reducedMotion = false, phase = 0, see
     wave() {
       if (state.waveTime < 0) state.waveTime = 0;
     },
+    /** 取消揮手（切到「減少動態效果」時，避免揮手卡在半途）。 */
+    stopWave() {
+      state.waveTime = -1;
+    },
     /** 聊天中：停下工作動作、回到基本姿勢並輕輕上下（只有球族會說話時上下）。 */
     setTalking(value) {
       state.talking = Boolean(value);
@@ -382,6 +386,7 @@ export function createCastAnimator(role, { reducedMotion = false, phase = 0, see
     },
     setReducedMotion(value) {
       state.reducedMotion = Boolean(value);
+      if (state.reducedMotion) state.waveTime = -1;
     },
   };
 }

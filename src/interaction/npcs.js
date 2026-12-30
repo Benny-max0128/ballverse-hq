@@ -36,7 +36,9 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
   let approaching = null; // 點 NPC 後正在走過去的對象
   let clock = 0;
   const timeline = { scheduledAt: null, readyAt: null };
-  const stats = { chats: 0, waves: 0, approaches: 0, approachFailed: 0, typeMs: [] };
+  // waves＝接近觸發的次數；wavesPlayed＝實際播了揮手動畫的次數；hints＝減少動態效果時的文字提示次數
+  const stats = { chats: 0, waves: 0, chatWaves: 0, wavesByRole: {}, wavesPlayed: 0, hints: 0, approaches: 0, approachFailed: 0, typeMs: [] };
+  let helloRole = null;
 
   const ui = createChatUi(shell, {
     touch: hud.touch,
@@ -65,9 +67,11 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
     chat = { member, typewriter: createTypewriter(content.text, { reducedMotion: reduced }), openedAt: performance.now() };
     approaching = null;
     play.setLocked(true);
+    ui.hideHello();
     play.mover.faceToward(member.wx, member.wz);
     hud.root.classList.add('is-chatting');
     cast.setTalking(member.role, true);
+    if (!reduced) stats.chatWaves += 1; // 聊天開始時的打招呼揮手（不是接近觸發）
     ui.open(content);
     ui.setText(chat.typewriter.text, chat.typewriter.done);
     stats.chats += 1;
@@ -203,15 +207,30 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
       const near = proximity.update(x, z, follow ? roomId : null, clock);
       for (const spot of near.waves) {
         if (chat?.member.role === spot.role) continue;
-        cast.wave(spot.role);
         stats.waves += 1;
+        stats.wavesByRole[spot.role] = (stats.wavesByRole[spot.role] ?? 0) + 1;
+        if (cast.wave(spot.role) === 'static') {
+          // 減少動態效果：不播揮手，改在頭上顯示一句短提示
+          ui.showHello();
+          helloRole = spot.role;
+          stats.hints += 1;
+          scene.requestRender();
+        }
       }
       // 名字與聊天鍵等鏡頭切換完成（跟隨畫面）才出現，總覽與切換途中不顯示
       setTarget(follow && settled ? near.current : null);
       if (chat && follow === false) closeChat();
       const view = cast.update(dt, { x, z, follow: follow && settled, scale, rest });
       if (view.changed) scene.requestRender();
+      stats.wavesPlayed = cast.wavesPlayed;
       placeTag();
+      if (helloRole) {
+        if (!ui.helloVisible) helloRole = null;
+        else {
+          const p = cast.headPoint(helloRole, scene.camera, scene.viewport);
+          if (p) ui.placeHello(p.x, p.y);
+        }
+      }
       let want = view.animating ? 'idle' : null;
       if (chat && !chat.typewriter.done) {
         if (chat.typewriter.update(dt)) ui.setText(chat.typewriter.text, chat.typewriter.done);
@@ -253,9 +272,14 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
       reduced = Boolean(value);
       cast.setReducedMotion(reduced);
     },
+    get reducedMotion() {
+      return reduced;
+    },
     /** 切到文字版、失去 3D 時：關閉對話並清掉目前對象。 */
     reset() {
       closeChat();
+      ui.hideHello();
+      helloRole = null;
       proximity.reset();
       setTarget(null);
       approaching = null;

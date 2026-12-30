@@ -15,6 +15,8 @@ export const CHAT_TEXT = {
   end: '結束聊天',
   tapToSkip: '點一下顯示全部',
   close: '關閉對話',
+  /** 「減少動態效果」時，工作人員不揮手，改用這句短提示（不是按鈕，也不擋操作）。 */
+  hello: '👋 工作人員向你打招呼',
 };
 
 /**
@@ -25,6 +27,14 @@ export function createChatUi(container, { touch, onOpen, onPrimary, onSkip, onCl
   const tag = el('div', 'npc-tag');
   tag.setAttribute('aria-hidden', 'true');
   tag.hidden = true;
+
+  const hello = el('div', 'npc-hello');
+  hello.setAttribute('role', 'status');
+  hello.setAttribute('aria-live', 'polite');
+  hello.hidden = true;
+  let helloTimer = 0;
+  let helloX = NaN;
+  let helloY = NaN;
 
   const prompt = el('div', 'chat-prompt');
   prompt.hidden = true;
@@ -58,7 +68,7 @@ export function createChatUi(container, { touch, onOpen, onPrimary, onSkip, onCl
   footer.append(tapHint, primary);
   dialog.append(header, label, text, footer);
 
-  container.append(tag, prompt, dialog);
+  container.append(tag, hello, prompt, dialog);
 
   button.addEventListener('click', () => onOpen());
   primary.addEventListener('click', () => onPrimary());
@@ -88,6 +98,35 @@ export function createChatUi(container, { touch, onOpen, onPrimary, onSkip, onCl
         button.setAttribute('aria-label', `和${member.name}聊天`);
       }
       tagX = NaN;
+    },
+    /** 顯示一句短提示在 NPC 頭上（約 2.6 秒後自動消失）。 */
+    showHello(text = CHAT_TEXT.hello, ms = 2600) {
+      hello.textContent = text;
+      hello.hidden = false;
+      helloX = NaN;
+      clearTimeout(helloTimer);
+      helloTimer = setTimeout(() => {
+        hello.hidden = true;
+      }, ms);
+    },
+    placeHello(x, y) {
+      if (hello.hidden) return;
+      // 角色靠近畫面邊緣時，提示不能超出畫面（左右各留 6 px，上方留出自身高度）
+      const width = hello.offsetWidth || 0;
+      const height = hello.offsetHeight || 0;
+      const cx = width ? Math.min(Math.max(x, width / 2 + 6), container.clientWidth - width / 2 - 6) : x;
+      const cy = Math.max(y, height + 6);
+      if (Math.abs(cx - helloX) < 0.5 && Math.abs(cy - helloY) < 0.5) return;
+      helloX = cx;
+      helloY = cy;
+      hello.style.transform = `translate(${cx.toFixed(1)}px, ${cy.toFixed(1)}px) translate(-50%, -100%)`;
+    },
+    hideHello() {
+      clearTimeout(helloTimer);
+      hello.hidden = true;
+    },
+    get helloVisible() {
+      return !hello.hidden;
     },
     /** 名字標籤的位置（畫面座標，頭頂上方）。 */
     placeTag(x, y) {
@@ -130,6 +169,8 @@ export function createChatUi(container, { touch, onOpen, onPrimary, onSkip, onCl
       return dialog.hidden ? 0 : dialog.getBoundingClientRect().height;
     },
     dispose() {
+      clearTimeout(helloTimer);
+      hello.remove();
       tag.remove();
       prompt.remove();
       dialog.remove();

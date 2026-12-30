@@ -435,6 +435,91 @@ test('減少動態效果：附近的 NPC 也停在基本姿勢、不需要持續
   cast.dispose();
 });
 
+// ---- 4B 補強：揮手「觸發」、「實際播放」與「減少動態的靜態回饋」要分開、而且不能不同步 ----
+const view = (spot, extra = {}) => ({ x: spot.wx - 1.2, z: spot.wz, follow: true, scale: 48, rest: 0, ...extra });
+const runFor = (cast, seconds, v) => { for (let t = 0; t < seconds; t += 1 / 30) cast.update(1 / 30, v); };
+
+test('揮手（正常模式）：觸發後實際播放動畫、約 2.2 秒結束；再觸發會再播；播放次數與觸發次數相符', () => {
+  const { cast } = makeCast();
+  while (cast.buildNext());
+  const at = spotOf('staff-c');
+  assert.equal(cast.wavesPlayed, 0);
+  assert.equal(cast.wave('staff-c'), 'played');
+  cast.update(1 / 30, view(at));
+  assert.equal(cast.wavesPlayed, 1);
+  assert.ok(cast.get('staff-c').animator.waving, '正在揮手');
+  assert.ok(cast.get('staff-c').live, '實際在播動作');
+  runFor(cast, 2.6, view(at));
+  assert.ok(!cast.get('staff-c').animator.waving, '揮完了');
+  assert.equal(cast.wavesPlayed, 1, '同一次揮手只算一次播放');
+  assert.equal(cast.wave('staff-c'), 'played');
+  runFor(cast, 0.2, view(at));
+  assert.equal(cast.wavesPlayed, 2);
+  cast.dispose();
+});
+
+test('揮手（減少動態效果）：不播動畫、回傳 static 讓畫面改顯示文字提示；不會卡在「揮手中」；播放次數維持 0', () => {
+  const scene = new THREE.Scene();
+  const cast = createCast(scene, castMembers(company), { reducedMotion: true });
+  while (cast.buildNext());
+  const at = spotOf('staff-c');
+  assert.equal(cast.wave('staff-c'), 'static');
+  runFor(cast, 3, view(at));
+  assert.equal(cast.wavesPlayed, 0);
+  assert.ok(!cast.get('staff-c').animator.waving, '不會卡在揮手狀態');
+  assert.ok(cast.actors.every((a) => !a.live));
+  assert.equal(cast.wave('nobody'), 'skipped');
+  cast.dispose();
+});
+
+test('揮手中途切換「減少動態效果」：立刻取消；關閉後不會冒出舊的揮手', () => {
+  const { cast } = makeCast();
+  while (cast.buildNext());
+  const at = spotOf('staff-c');
+  cast.wave('staff-c');
+  cast.update(1 / 30, view(at));
+  assert.ok(cast.get('staff-c').animator.waving);
+  cast.setReducedMotion(true);
+  assert.ok(!cast.get('staff-c').animator.waving);
+  assert.equal(cast.reducedMotion, true);
+  cast.setReducedMotion(false);
+  runFor(cast, 1, view(at));
+  assert.equal(cast.wavesPlayed, 1, '只有取消前播的那一次');
+  assert.ok(!cast.get('staff-c').animator.waving);
+  cast.dispose();
+});
+
+test('揮手的條件：總覽（非跟隨）不播；12 m 外不播；閒置休息中被觸發仍會喚醒並播完（不會被凍結）', () => {
+  const { cast } = makeCast();
+  while (cast.buildNext());
+  const at = spotOf('staff-c');
+  cast.wave('staff-c');
+  runFor(cast, 0.5, view(at, { follow: false }));
+  assert.equal(cast.wavesPlayed, 0, '總覽不播');
+  runFor(cast, 0.5, view(at, { x: at.wx - 20 }));
+  assert.equal(cast.wavesPlayed, 0, '離太遠不播');
+  runFor(cast, 0.1, view(at, { rest: 1 }));
+  assert.equal(cast.wavesPlayed, 1, 'rest=1（閒置休息）時揮手中仍然播放');
+  const r = cast.update(1 / 30, view(at, { rest: 1 }));
+  assert.ok(r.animating, '回報需要繼續畫，主迴圈才不會停下');
+  cast.dispose();
+});
+
+test('接近／離開／再接近：進入 2.5 m 揮一次；離開再進入在冷卻內不重複，冷卻後再揮；離開時不重複', () => {
+  const staff = getNpcSpots().filter((s) => s.talk === 'wave');
+  const prox = createProximity(staff);
+  const c = spotOf('staff-c');
+  const room = c.roomId;
+  const waves = (x, z, now) => prox.update(x, z, room, now).waves.map((w) => w.role);
+  assert.deepEqual(waves(c.wx - 4, c.wz, 0), []);
+  assert.ok(waves(c.wx - 1.5, c.wz, 1).includes('staff-c'), '進入範圍揮手');
+  assert.deepEqual(waves(c.wx - 1.4, c.wz, 2), [], '站著不動不重複');
+  assert.deepEqual(waves(c.wx - 4, c.wz, 3), [], '離開');
+  assert.deepEqual(waves(c.wx - 1.5, c.wz, 4), [], '冷卻內再接近：不重複');
+  waves(c.wx - 4, c.wz, 5);
+  assert.ok(waves(c.wx - 1.5, c.wz, 10).includes('staff-c'), '冷卻 8 秒後再接近：再揮');
+});
+
 test('聊天轉身：轉向球球，但最多轉 60°；結束後轉回原方向', () => {
   const { cast } = makeCast();
   while (cast.buildNext());
