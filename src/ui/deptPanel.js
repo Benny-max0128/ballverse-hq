@@ -48,7 +48,7 @@ function renderTasks(model) {
       time.dateTime = item.updated;
       meta.append('更新日期：', time, `（${item.age}）`);
       li.append(meta);
-      if (item.where.trim()) li.append(el('p', 'panel-task-meta', `位置：${item.where}`));
+      li.append(el('p', 'panel-task-meta panel-task-where', `位置：${item.where.trim() ? item.where : EMPTY_TEXT.where}`));
       ul.append(li);
     }
     box.append(ul);

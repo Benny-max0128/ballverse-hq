@@ -49,3 +49,19 @@ export function createTypewriter(text, { reducedMotion = false, charsPerSecond =
     },
   };
 }
+
+/** 文字剛說完的這段時間（ms）內，不接受「結束聊天」：避免手指在打字結束的瞬間按下「略過」而誤關。 */
+export const SAFE_CLOSE_MS = 400;
+
+/**
+ * 主按鈕（略過／結束聊天）該做什麼。
+ * - 還在打字：略過。
+ * - 按下的當下是「略過」（之後才變成「結束聊天」），或文字才剛說完不到 SAFE_CLOSE_MS：保持開著。
+ * - 其他：結束聊天。
+ * @returns {'skip' | 'keep' | 'close'}
+ */
+export function primaryAction({ done, pressedWhileTyping = false, sinceDone = Infinity }) {
+  if (!done) return 'skip';
+  if (pressedWhileTyping || sinceDone < SAFE_CLOSE_MS) return 'keep';
+  return 'close';
+}

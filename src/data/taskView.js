@@ -41,7 +41,7 @@ export function daysSince(updated, today) {
 }
 
 export function ageText(days) {
-  if (days < 0) return '更新日期晚於今天（請確認資料）';
+  if (days < 0) return '更新日期在今天之後，請確認資料';
   if (days === 0) return '今天更新';
   return `${days} 天前更新`;
 }

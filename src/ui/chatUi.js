@@ -1,6 +1,7 @@
 // 聊天介面（DOM）：NPC 頭上的名字、「聊天」按鈕、打字機對話框。
 // 文字一律用 textContent 寫入，不解析 HTML；名字與內容都由呼叫端從 company.json 傳入。
 // 第 4C 階段：部門長的打字機文字結束後，對話框展開成四格分頁面板（deptPanel.js）。
+import { createCompanyIntro } from './companyIntro.js';
 import { createDeptPanel } from './deptPanel.js';
 
 function el(tag, className, text) {
@@ -67,14 +68,27 @@ export function createChatUi(container, { touch, onOpen, onPrimary, onSkip, onCl
   const tapHint = el('p', 'chat-tap-hint', CHAT_TEXT.tapToSkip);
   const primary = el('button', 'chat-primary', CHAT_TEXT.skip);
   primary.type = 'button';
+  // 按下的當下是「略過」：即使手指抬起前打字剛好結束、按鈕變成「結束聊天」，這一下也只算略過，不會關閉對話
+  let pressedLabel = null;
+  primary.addEventListener('pointerdown', () => {
+    pressedLabel = primary.textContent;
+  });
+  primary.addEventListener('pointercancel', () => {
+    pressedLabel = null;
+  });
   footer.append(tapHint, primary);
   const panel = createDeptPanel({ onChange: () => onPanelChange?.() });
-  dialog.append(header, label, text, panel.root, footer);
+  const intro = createCompanyIntro({ onChange: () => onPanelChange?.() });
+  dialog.append(header, label, text, panel.root, intro.root, footer);
 
   container.append(tag, hello, prompt, dialog);
 
   button.addEventListener('click', () => onOpen());
-  primary.addEventListener('click', () => onPrimary());
+  primary.addEventListener('click', () => {
+    const pressedWhileTyping = pressedLabel === CHAT_TEXT.skip;
+    pressedLabel = null;
+    onPrimary(pressedWhileTyping);
+  });
   close.addEventListener('click', () => onClose());
   // 點對話內容（不是按鈕）：還在打字就顯示全文
   dialog.addEventListener('click', (event) => {
@@ -149,6 +163,7 @@ export function createChatUi(container, { touch, onOpen, onPrimary, onSkip, onCl
       text.textContent = '';
       text.hidden = false;
       panel.hide();
+      intro.hide();
       dialog.classList.remove('has-panel');
       dialog.style.setProperty('--chat-color', color);
       dialog.hidden = false;
@@ -171,12 +186,23 @@ export function createChatUi(container, { touch, onOpen, onPrimary, onSkip, onCl
       dialog.classList.add('has-panel');
       panel.show(model);
     },
+    /** 總管：打字機結束後顯示公司介紹（唯讀）。 */
+    showIntro(model) {
+      text.hidden = true;
+      label.hidden = true;
+      tapHint.hidden = true;
+      dialog.classList.add('has-panel');
+      intro.show(model);
+    },
+    /** 四格面板或公司介紹正在顯示（背景不移動、空白鍵不結束聊天）。 */
     get panelVisible() {
-      return panel.visible;
+      return panel.visible || intro.visible;
     },
     panel,
+    intro,
     close() {
       panel.hide();
+      intro.hide();
       dialog.classList.remove('has-panel');
       dialog.hidden = true;
     },

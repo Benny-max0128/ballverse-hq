@@ -155,8 +155,8 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
     // 四格面板打開時，球球要留在面板旁邊／上方看得到的地方
     const panel = npcs?.panelInsets();
     if (panel) {
-      followInsets.right = Math.max(followInsets.right, panel.right + 8);
-      followInsets.bottom = Math.max(followInsets.bottom, panel.bottom + 8);
+      followInsets.right = Math.max(followInsets.right, panel.right + 24);
+      followInsets.bottom = Math.max(followInsets.bottom, panel.bottom + 24);
     }
     scene.resize(width, height, insets, followInsets);
     if (scene.focus || play.mode !== 'overview' || scene.rig.blend > 0) {

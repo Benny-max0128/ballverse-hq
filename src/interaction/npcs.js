@@ -4,7 +4,8 @@
 import { castMembers, createCast } from '../characters/cast.js';
 import { createChatUi } from '../ui/chatUi.js';
 import { panelModel, taipeiToday } from '../data/taskView.js';
-import { createTypewriter } from './dialogue.js';
+import { introModel } from '../data/companyView.js';
+import { createTypewriter, primaryAction } from './dialogue.js';
 import { approachNpc } from './npcApproach.js';
 import { PROXIMITY, createProximity } from './proximity.js';
 
@@ -49,7 +50,7 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
   const ui = createChatUi(shell, {
     touch: hud.touch,
     onOpen: () => openChat(),
-    onPrimary: () => primary(),
+    onPrimary: (pressedWhileTyping) => primary(pressedWhileTyping),
     onSkip: () => skip(),
     onClose: () => closeChat(),
     onPanelChange: () => onPanelChange?.(),
@@ -68,10 +69,12 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
     if (p) ui.placeTag(p.x, p.y);
   }
 
-  /** 部門長的文字說完（或被略過）後，展開唯讀四格面板。總管只有公司介紹，沒有面板。 */
+  /** 文字說完（或被略過）後：部門長展開唯讀四格面板，總管顯示唯讀公司介紹。 */
   function showPanelIfDone() {
-    if (!chat || !chat.typewriter.done || ui.panelVisible || chat.member.role === 'manager') return;
-    ui.showPanel(panelModel(chat.member.department, taipeiToday()));
+    if (!chat || !chat.typewriter.done || ui.panelVisible) return;
+    chat.doneAt ??= performance.now();
+    if (chat.member.role === 'manager') ui.showIntro(introModel(data));
+    else ui.showPanel(panelModel(chat.member.department, taipeiToday()));
     stats.panels += 1;
     scene.wake();
   }
@@ -79,7 +82,7 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
   function openChat(member = target) {
     if (!member || member.talk !== 'chat' || chat || !play?.enabled) return false;
     const content = dialogueContent(member, data);
-    chat = { member, typewriter: createTypewriter(content.text, { reducedMotion: reduced }), openedAt: performance.now() };
+    chat = { member, typewriter: createTypewriter(content.text, { reducedMotion: reduced }), openedAt: performance.now(), doneAt: null };
     approaching = null;
     play.setLocked(true);
     ui.hideHello();
@@ -89,6 +92,7 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
     if (!reduced) stats.chatWaves += 1; // 聊天開始時的打招呼揮手（不是接近觸發）
     ui.open(content);
     ui.setText(chat.typewriter.text, chat.typewriter.done);
+    if (chat.typewriter.done) chat.doneAt = performance.now();
     showPanelIfDone();
     stats.chats += 1;
     scene.wake();
@@ -99,14 +103,20 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
   function skip() {
     if (!chat || chat.typewriter.done) return;
     chat.typewriter.skip();
+    chat.doneAt = performance.now();
     ui.setText(chat.typewriter.text, true);
     showPanelIfDone();
   }
 
-  function primary() {
+  function primary(pressedWhileTyping = false) {
     if (!chat) return;
-    if (!chat.typewriter.done) skip();
-    else closeChat();
+    const action = primaryAction({
+      done: chat.typewriter.done,
+      pressedWhileTyping,
+      sinceDone: chat.doneAt === null ? Infinity : performance.now() - chat.doneAt,
+    });
+    if (action === 'skip') skip();
+    else if (action === 'close') closeChat();
   }
 
   function closeChat() {
@@ -261,6 +271,7 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
       if (chat && !chat.typewriter.done) {
         if (chat.typewriter.update(dt)) ui.setText(chat.typewriter.text, chat.typewriter.done);
         if (chat.typewriter.done) {
+          chat.doneAt = performance.now();
           stats.typeMs.push(performance.now() - chat.openedAt);
           showPanelIfDone();
         }
