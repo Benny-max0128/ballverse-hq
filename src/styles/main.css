@@ -647,7 +647,9 @@ h1 {
 .chat-dialog[hidden],
 .chat-hint[hidden],
 .chat-tap-hint[hidden],
-.chat-label[hidden] {
+.chat-label[hidden],
+.chat-text[hidden],
+.dept-panel[hidden] {
   display: none;
 }
 
@@ -816,4 +818,141 @@ h1 {
 .chat-primary:focus-visible {
   outline: 3px solid #2563eb;
   outline-offset: 2px;
+}
+
+/* ---------- 第 4C 階段：部門四格面板（唯讀分頁） ---------- */
+/* 手機：底部半頁面板；內容在面板內捲動，標題、分頁與「結束聊天」固定 */
+.chat-dialog.has-panel {
+  z-index: 4; /* 比 ?debug 效能面板高：桌面右側欄不被蓋住 */
+  max-height: min(58dvh, 32rem);
+  overflow: hidden;
+  cursor: auto;
+}
+
+.dept-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+}
+
+.panel-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.25rem;
+}
+
+.panel-tab {
+  min-height: 2.75rem;
+  padding: 0.25rem 0.25rem;
+  border: 2px solid transparent;
+  border-radius: 0.625rem;
+  background: #efe3d3;
+  color: #2f2019;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.panel-tab.is-selected {
+  background: var(--chat-color);
+  color: #fff;
+}
+
+.panel-tab:focus-visible,
+.panel-body:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.panel-body {
+  flex: 1 1 auto;
+  min-height: 4rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  font-size: 1rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.panel-job {
+  margin: 0 0 0.25rem;
+}
+
+.panel-subhead {
+  margin: 0.5rem 0 0.25rem;
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.panel-list,
+.panel-tasks {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.panel-tasks {
+  padding-left: 0;
+  list-style: none;
+}
+
+.panel-task {
+  margin: 0 0 0.5rem;
+  padding: 0.375rem 0.625rem;
+  border-left: 4px solid var(--chat-color);
+  border-radius: 0.375rem;
+  background: #f6ecdd;
+}
+
+.panel-task-title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.panel-task-meta,
+.panel-today {
+  margin: 0;
+  color: #5d493d;
+  font-size: 1rem;
+}
+
+.panel-empty {
+  margin: 0 0 0.25rem;
+  color: #5d493d;
+}
+
+/* 桌面：右側欄，球球與場景留在左邊 */
+@media (min-width: 768px) {
+  .chat-dialog.has-panel {
+    top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.5rem);
+    right: max(0.75rem, env(safe-area-inset-right));
+    bottom: max(0.75rem, env(safe-area-inset-bottom));
+    left: auto;
+    width: 24rem;
+    max-width: calc(100% - 1.5rem);
+    max-height: none;
+    margin: 0;
+  }
+}
+
+/* 手機橫式：高度很矮，面板靠右側，不蓋住整個畫面 */
+@media (max-height: 500px) and (orientation: landscape) {
+  .chat-dialog.has-panel {
+    top: calc(max(0.5rem, env(safe-area-inset-top)) + 3rem);
+    right: max(0.5rem, env(safe-area-inset-right));
+    bottom: max(0.5rem, env(safe-area-inset-bottom));
+    left: auto;
+    width: min(26rem, 55%);
+    max-height: none;
+    margin: 0;
+  }
+}
+
+.hq.is-text .dept-panel {
+  display: none;
 }

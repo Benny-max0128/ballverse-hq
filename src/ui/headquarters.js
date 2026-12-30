@@ -126,7 +126,7 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
       else if (settled) scheduleLayout();
     },
   });
-  npcs = createNpcs({ scene, data, hud, shell, reducedMotion: reduceQuery.matches });
+  npcs = createNpcs({ scene, data, hud, shell, reducedMotion: reduceQuery.matches, onPanelChange: () => scheduleLayout() });
   play.attachNpcs(npcs);
   reduceQuery.addEventListener?.('change', () => {
     play.setReducedMotion(reduceQuery.matches);
@@ -152,6 +152,12 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
     };
     // 跟隨鏡頭：球球不進入頂欄、safe area，手機上也避開左下角搖桿
     const followInsets = { ...insets, bottom: insets.bottom + (hud.touch ? 110 : 0) };
+    // 四格面板打開時，球球要留在面板旁邊／上方看得到的地方
+    const panel = npcs?.panelInsets();
+    if (panel) {
+      followInsets.right = Math.max(followInsets.right, panel.right + 8);
+      followInsets.bottom = Math.max(followInsets.bottom, panel.bottom + 8);
+    }
     scene.resize(width, height, insets, followInsets);
     if (scene.focus || play.mode !== 'overview' || scene.rig.blend > 0) {
       labels.setVisible(false);

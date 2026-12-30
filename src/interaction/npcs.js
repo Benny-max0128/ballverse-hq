@@ -3,6 +3,7 @@
 // 聊天中：球球停下、所有移動輸入清空並停用，手機搖桿隱藏；關閉後馬上可以繼續走。
 import { castMembers, createCast } from '../characters/cast.js';
 import { createChatUi } from '../ui/chatUi.js';
+import { panelModel, taipeiToday } from '../data/taskView.js';
 import { createTypewriter } from './dialogue.js';
 import { approachNpc } from './npcApproach.js';
 import { PROXIMITY, createProximity } from './proximity.js';
@@ -28,9 +29,9 @@ export function shouldShowHello(result) {
 
 /**
  * @param {{ scene: object, data: object, hud: object, shell: HTMLElement, reducedMotion?: boolean,
- *   onChatChange?: (open: boolean) => void }} options
+ *   onChatChange?: (open: boolean) => void, onPanelChange?: () => void }} options
  */
-export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onChatChange }) {
+export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onChatChange, onPanelChange }) {
   const members = castMembers(data);
   const cast = createCast(scene.scene, members, { reducedMotion });
   const proximity = createProximity(members);
@@ -42,7 +43,7 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
   let clock = 0;
   const timeline = { scheduledAt: null, readyAt: null };
   // waves＝接近觸發的次數；wavesPlayed＝實際播了揮手動畫的次數；hints＝打招呼文字提示顯示的次數（兩種模式都會顯示）
-  const stats = { chats: 0, waves: 0, chatWaves: 0, wavesByRole: {}, wavesPlayed: 0, hints: 0, approaches: 0, approachFailed: 0, typeMs: [] };
+  const stats = { chats: 0, waves: 0, chatWaves: 0, wavesByRole: {}, wavesPlayed: 0, hints: 0, approaches: 0, approachFailed: 0, panels: 0, typeMs: [] };
   let helloRole = null;
 
   const ui = createChatUi(shell, {
@@ -51,6 +52,7 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
     onPrimary: () => primary(),
     onSkip: () => skip(),
     onClose: () => closeChat(),
+    onPanelChange: () => onPanelChange?.(),
   });
 
   function setTarget(member) {
@@ -66,6 +68,14 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
     if (p) ui.placeTag(p.x, p.y);
   }
 
+  /** 部門長的文字說完（或被略過）後，展開唯讀四格面板。總管只有公司介紹，沒有面板。 */
+  function showPanelIfDone() {
+    if (!chat || !chat.typewriter.done || ui.panelVisible || chat.member.role === 'manager') return;
+    ui.showPanel(panelModel(chat.member.department, taipeiToday()));
+    stats.panels += 1;
+    scene.wake();
+  }
+
   function openChat(member = target) {
     if (!member || member.talk !== 'chat' || chat || !play?.enabled) return false;
     const content = dialogueContent(member, data);
@@ -79,6 +89,7 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
     if (!reduced) stats.chatWaves += 1; // 聊天開始時的打招呼揮手（不是接近觸發）
     ui.open(content);
     ui.setText(chat.typewriter.text, chat.typewriter.done);
+    showPanelIfDone();
     stats.chats += 1;
     scene.wake();
     onChatChange?.(true);
@@ -89,6 +100,7 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
     if (!chat || chat.typewriter.done) return;
     chat.typewriter.skip();
     ui.setText(chat.typewriter.text, true);
+    showPanelIfDone();
   }
 
   function primary() {
@@ -122,7 +134,8 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
         closeChat();
       } else if ((event.code === 'Space' || event.code === 'Enter') && !onButton) {
         event.preventDefault();
-        if (!event.repeat) primary();
+        // 面板打開後，空白鍵不再結束聊天（避免閱讀時誤關）；用 Esc、✕ 或「結束聊天」關閉
+        if (!event.repeat && !ui.panelVisible) primary();
       }
       return;
     }
@@ -192,6 +205,14 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
     openChat,
     closeChat,
     skip,
+    /** 面板打開時，鏡頭要讓出的空間（CSS px）：手機在底部、桌面在右側；沒有面板時為 null。 */
+    panelInsets() {
+      const r = ui.panelVisible ? ui.rect : null;
+      if (!r) return null;
+      const stage = shell.getBoundingClientRect();
+      if (r.width < stage.width * 0.7) return { right: Math.max(0, stage.right - r.left), bottom: 0 };
+      return { right: 0, bottom: Math.max(0, stage.bottom - r.top) };
+    },
     /**
      * 每格由 play 呼叫。
      * @returns {'active' | 'idle' | null} 還需要繼續畫的程度
@@ -239,7 +260,10 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
       let want = view.animating ? 'idle' : null;
       if (chat && !chat.typewriter.done) {
         if (chat.typewriter.update(dt)) ui.setText(chat.typewriter.text, chat.typewriter.done);
-        if (chat.typewriter.done) stats.typeMs.push(performance.now() - chat.openedAt);
+        if (chat.typewriter.done) {
+          stats.typeMs.push(performance.now() - chat.openedAt);
+          showPanelIfDone();
+        }
         want = 'idle';
       }
       return want;

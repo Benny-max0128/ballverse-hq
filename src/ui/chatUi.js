@@ -1,5 +1,7 @@
 // 聊天介面（DOM）：NPC 頭上的名字、「聊天」按鈕、打字機對話框。
 // 文字一律用 textContent 寫入，不解析 HTML；名字與內容都由呼叫端從 company.json 傳入。
+// 第 4C 階段：部門長的打字機文字結束後，對話框展開成四格分頁面板（deptPanel.js）。
+import { createDeptPanel } from './deptPanel.js';
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -23,7 +25,7 @@ export const CHAT_TEXT = {
  * @param {HTMLElement} container 總部畫面的外框（.hq）
  * @param {{ touch: boolean, onOpen: () => void, onPrimary: () => void, onSkip: () => void, onClose: () => void }} handlers
  */
-export function createChatUi(container, { touch, onOpen, onPrimary, onSkip, onClose }) {
+export function createChatUi(container, { touch, onOpen, onPrimary, onSkip, onClose, onPanelChange }) {
   const tag = el('div', 'npc-tag');
   tag.setAttribute('aria-hidden', 'true');
   tag.hidden = true;
@@ -66,7 +68,8 @@ export function createChatUi(container, { touch, onOpen, onPrimary, onSkip, onCl
   const primary = el('button', 'chat-primary', CHAT_TEXT.skip);
   primary.type = 'button';
   footer.append(tapHint, primary);
-  dialog.append(header, label, text, footer);
+  const panel = createDeptPanel({ onChange: () => onPanelChange?.() });
+  dialog.append(header, label, text, panel.root, footer);
 
   container.append(tag, hello, prompt, dialog);
 
@@ -144,6 +147,9 @@ export function createChatUi(container, { touch, onOpen, onPrimary, onSkip, onCl
       label.textContent = textLabel;
       label.hidden = !textLabel;
       text.textContent = '';
+      text.hidden = false;
+      panel.hide();
+      dialog.classList.remove('has-panel');
       dialog.style.setProperty('--chat-color', color);
       dialog.hidden = false;
       prompt.hidden = true;
@@ -158,7 +164,20 @@ export function createChatUi(container, { touch, onOpen, onPrimary, onSkip, onCl
       primary.textContent = done ? CHAT_TEXT.end : CHAT_TEXT.skip;
       text.setAttribute('aria-live', done ? 'polite' : 'off');
     },
+    /** 打字機結束後展開四格面板（對話文字收進面板的「我的工作」）。 */
+    showPanel(model) {
+      text.hidden = true;
+      tapHint.hidden = true;
+      dialog.classList.add('has-panel');
+      panel.show(model);
+    },
+    get panelVisible() {
+      return panel.visible;
+    },
+    panel,
     close() {
+      panel.hide();
+      dialog.classList.remove('has-panel');
       dialog.hidden = true;
     },
     get isOpen() {
@@ -167,6 +186,9 @@ export function createChatUi(container, { touch, onOpen, onPrimary, onSkip, onCl
     /** 對話框高度（鏡頭要把球球留在對話框上方）。 */
     get height() {
       return dialog.hidden ? 0 : dialog.getBoundingClientRect().height;
+    },
+    get rect() {
+      return dialog.hidden ? null : dialog.getBoundingClientRect();
     },
     dispose() {
       clearTimeout(helloTimer);
