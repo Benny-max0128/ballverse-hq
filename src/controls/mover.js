@@ -72,9 +72,16 @@ export function createMover(world, start = SPAWN) {
     state.stuck.z = state.z;
   }
 
+  /** 從 (ax, az) 直線走到 (bx, bz) 會不會被牆或家具擋住（用真正的碰撞模擬一次）。 */
+  function canReach(ax, az, bx, bz) {
+    const probe = { x: ax, z: az };
+    collision.move(probe, bx - ax, bz - az, radius);
+    return Math.hypot(probe.x - bx, probe.z - bz) < 0.08;
+  }
+
   /** 規劃到 (x, z) 的路線，成功就開始走。 */
   function goTo(x, z, options) {
-    const result = nav.findPath(state.x, state.z, x, z, options);
+    const result = nav.findPath(state.x, state.z, x, z, { canReach, ...options });
     if (!result.ok) return result;
     state.faceYaw = null;
     const last = result.points[result.points.length - 1];
@@ -187,7 +194,7 @@ export function createMover(world, start = SPAWN) {
         if (moved < MOVE.stuckDistance) {
           const { goal, replanned } = state.path;
           if (!replanned) {
-            const result = nav.findPath(state.x, state.z, goal.x, goal.z);
+            const result = nav.findPath(state.x, state.z, goal.x, goal.z, { canReach });
             if (result.ok) {
               setPath(result, goal);
               state.path.replanned = true;
@@ -212,6 +219,7 @@ export function createMover(world, start = SPAWN) {
     state,
     events,
     goTo,
+    canReach,
     update,
     /** 停下後面向 (x, z)（呼叫端在路線結束後設定；手動移動或新路線會取消）。 */
     faceToward(x, z) {

@@ -16,11 +16,8 @@ const CAMERA_GROUND = { x: Math.SQRT1_2, z: Math.SQRT1_2 };
  * 球球所在的連通區塊。球球可以貼著家具或 NPC 站（碰撞只算身體半徑），但導航格子多留了安全距離，
  * 所以腳下的格子可能算「不可走」；這時和尋路一樣，改用 1 m 內最近的可走格子。
  */
-function componentNear(nav, { x, z }) {
-  const here = nav.componentAt(x, z);
-  if (here >= 0) return here;
-  const index = nav.nearestFree(x, z, 1.0);
-  return index >= 0 ? nav.component[index] : -1;
+function componentNear(nav, from, canReach) {
+  return nav.componentFor(from.x, from.z, { canReach });
 }
 
 /**
@@ -68,7 +65,7 @@ export function approachCandidates(spot, nav, from, { maxDistance }) {
  */
 export function approachNpc(spot, mover, nav, { maxDistance, tries = 6 }) {
   const from = { x: mover.state.x, z: mover.state.z };
-  const candidates = approachCandidates(spot, nav, from, { maxDistance });
+  const candidates = approachCandidates(spot, nav, from, { maxDistance, canReach: mover.canReach });
   let ms = 0;
   for (const candidate of candidates.slice(0, tries)) {
     const result = mover.goTo(candidate.x, candidate.z, { snapRadius: 0.2 });

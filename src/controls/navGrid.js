@@ -127,6 +127,13 @@ export function createNavGrid({ boxes, circles }, { region, clearance, cell = 0.
     components += 1;
   }
 
+  /** 每個連通區塊的格子數。很小的區塊（夾在家具與 NPC 之間的窄縫）走得進去、卻走不出去。 */
+  const componentSize = new Int32Array(components);
+  for (let i = 0; i < count; i += 1) if (component[i] >= 0) componentSize[component[i]] += 1;
+  const POCKET_CELLS = 64;
+  const POCKET_ESCAPE = 1.8; // 公尺：從窄縫往外找大區塊的最遠距離
+  const inPocket = (index) => free[index] && componentSize[component[index]] < POCKET_CELLS;
+
   const cellOf = (x, z) => {
     const c = Math.floor((x - region.x1) / cell);
     const r = Math.floor((z - region.z1) / cell);
@@ -135,7 +142,7 @@ export function createNavGrid({ boxes, circles }, { region, clearance, cell = 0.
   };
 
   /** 在 maxDistance 內找離 (x, z) 最近、而且屬於 wantedComponent 的可走格子（-1 表示不限）。 */
-  function nearestFree(x, z, maxDistance, wantedComponent = -1) {
+  function nearestFree(x, z, maxDistance, wantedComponent = -1, accept = null) {
     const c0 = Math.floor((x - region.x1) / cell);
     const r0 = Math.floor((z - region.z1) / cell);
     const span = Math.ceil(maxDistance / cell) + 1;
@@ -146,6 +153,7 @@ export function createNavGrid({ boxes, circles }, { region, clearance, cell = 0.
         const index = r * cols + c;
         if (!free[index]) continue;
         if (wantedComponent >= 0 && component[index] !== wantedComponent) continue;
+        if (accept && !accept(index)) continue;
         const d = (cx(c) - x) ** 2 + (cz(r) - z) ** 2;
         if (d <= bestD) {
           bestD = d;
@@ -220,6 +228,30 @@ export function createNavGrid({ boxes, circles }, { region, clearance, cell = 0.
     return { cells, expanded };
   }
 
+  /**
+   * 起點實際使用的格子：腳下可走就用腳下；站在不可走的格子、或站在窄縫形成的微小孤立區時，
+   * 改用附近「走得過去」的大區塊格子（canReach 檢查中間沒有牆或家具）。找不到回傳 index -1。
+   */
+  function resolveStart(sx, sz, startRadius, canReach) {
+    let index = cellOf(sx, sz);
+    let snapped = index < 0 || !free[index];
+    if (snapped || inPocket(index)) {
+      const out = nearestFree(sx, sz, POCKET_ESCAPE, -1, (i) => {
+        if (inPocket(i)) return false;
+        if (!canReach) return true;
+        const c = centerOf(i);
+        return canReach(sx, sz, c.x, c.z);
+      });
+      if (out >= 0) {
+        index = out;
+        snapped = true;
+      } else if (snapped) {
+        index = nearestFree(sx, sz, startRadius);
+      }
+    }
+    return { index, snapped };
+  }
+
   function centerOf(index) {
     const c = index % cols;
     return { x: cx(c), z: cz((index - c) / cols) };
@@ -238,6 +270,11 @@ export function createNavGrid({ boxes, circles }, { region, clearance, cell = 0.
     nearestFree,
     center: centerOf,
     /** 這一點所在格子的連通區塊編號（-1 表示不可走）。 */
+    /** 球球實際會被當成在哪個連通區塊（站在窄縫或貼著家具時，是附近走得過去的大區塊；-1 表示找不到）。 */
+    componentFor(x, z, { canReach = null, startRadius = 1.0 } = {}) {
+      const { index } = resolveStart(x, z, startRadius, canReach);
+      return index >= 0 ? component[index] : -1;
+    },
     componentAt(x, z) {
       const index = cellOf(x, z);
       return index >= 0 && free[index] ? component[index] : -1;
@@ -247,11 +284,11 @@ export function createNavGrid({ boxes, circles }, { region, clearance, cell = 0.
      * @returns {{ ok: true, points: { x: number, z: number }[], length: number, snapped: boolean, ms: number }
      *   | { ok: false, reason: 'start' | 'unreachable', ms: number }}
      */
-    findPath(sx, sz, tx, tz, { snapRadius = 1.2, startRadius = 1.0 } = {}) {
+    findPath(sx, sz, tx, tz, { snapRadius = 1.2, startRadius = 1.0, canReach = null } = {}) {
       const t0 = performance.now();
-      let start = cellOf(sx, sz);
-      const startSnapped = start < 0 || !free[start];
-      if (startSnapped) start = nearestFree(sx, sz, startRadius);
+      const origin = resolveStart(sx, sz, startRadius, canReach);
+      let start = origin.index;
+      const startSnapped = origin.snapped;
       if (start < 0) return { ok: false, reason: 'start', ms: performance.now() - t0 };
       const wanted = component[start];
       let goal = cellOf(tx, tz);

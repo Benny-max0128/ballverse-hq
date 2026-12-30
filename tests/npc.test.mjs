@@ -182,6 +182,41 @@ test('點 NPC：選位偏好 NPC 正面、不站在 NPC 和鏡頭中間', () => 
   assert.ok(APPROACH.gaps[0] > 0);
 });
 
+test('球球站進家具與 NPC 之間的窄縫（導航視為孤立小區）時，點遠處仍走得出去（正式站 smoke test 發現）', () => {
+  // 剪輯桌與影片部長之間：碰撞允許站進去，導航格子卻是 1 格孤立區塊
+  const pocket = { x: 1.85, z: 14.38 };
+  assert.ok(world.collision.clearance(pocket.x, pocket.z, 1) >= world.radius - 0.003, '這個位置球球站得進去');
+  assert.ok(world.nav.componentAt(pocket.x, pocket.z) < 0, '導航不承認這個位置');
+  for (const goal of [{ x: 27.03, z: 15.26 }, { x: 18.5, z: 23.6 }]) {
+    const mover = createMover(world, pocket);
+    assert.ok(mover.goTo(goal.x, goal.z).ok, '要規劃得出路');
+    for (let i = 0; i < 60 * 40 && mover.state.path; i += 1) mover.update(1 / 60, null);
+    assert.ok(!mover.state.path);
+    assert.ok(Math.hypot(mover.state.x - goal.x, mover.state.z - goal.z) < 1.5, `實際走到目標附近（${mover.state.x.toFixed(2)}, ${mover.state.z.toFixed(2)}）`);
+  }
+});
+
+test('球球站在窄縫裡時，點其他 NPC 也走得到旁邊（正式站 smoke test 發現：剪鬼旁點流量魔）', () => {
+  const pocket = { x: 1.85, z: 14.38 };
+  for (const role of ['social', 'data', 'schedule', 'design', 'manager', 'staff-c']) {
+    const spot = spotOf(role);
+    const mover = createMover(world, pocket);
+    const result = approachNpc(spot, mover, world.nav, { maxDistance: reachOf(spot) });
+    assert.ok(result.ok, `從窄縫走到 ${role} 旁邊`);
+    for (let i = 0; i < 60 * 60 && mover.state.path; i += 1) mover.update(1 / 60, null);
+    assert.ok(Math.hypot(mover.state.x - spot.wx, mover.state.z - spot.wz) <= (role.startsWith('staff') ? 2.1 : 1.52) + 0.05, `${role} 實際走到`);
+  }
+});
+
+test('吸附到大區塊的起點必須真的走得過去：不能吸附到牆的另一邊', () => {
+  // 北牆內側貼牆的位置，最近的大區塊格子在牆外：不可以規劃出穿牆的路
+  const mover = createMover(world, { x: 5.6, z: 10.7 });
+  const result = mover.goTo(27.03, 15.26);
+  if (!result.ok) return; // 規劃不出來也是可接受的（維持原行為），但不可以規劃出會穿牆卡住的路
+  for (let i = 0; i < 60 * 40 && mover.state.path; i += 1) mover.update(1 / 60, null);
+  assert.ok(Math.hypot(mover.state.x - 27.03, mover.state.z - 15.26) < 1.5, '規劃成功就必須真的走到');
+});
+
 test('走到後面向 NPC；手動移動會取消', () => {
   const spot = spotOf('video');
   const mover = createMover(world);
