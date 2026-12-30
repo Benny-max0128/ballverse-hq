@@ -21,6 +21,11 @@ export function dialogueContent(member, data) {
   return { name: member.name, subtitle: `${member.roomName}｜${member.title}`, label: '', text: member.department.job, color: member.color };
 }
 
+/** 接近工作人員的揮手結果：'played'（播動畫）與 'static'（減少動態、不播）都顯示打招呼提示；'skipped'（還沒建好）不顯示。 */
+export function shouldShowHello(result) {
+  return result === 'played' || result === 'static';
+}
+
 /**
  * @param {{ scene: object, data: object, hud: object, shell: HTMLElement, reducedMotion?: boolean,
  *   onChatChange?: (open: boolean) => void }} options
@@ -36,7 +41,7 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
   let approaching = null; // 點 NPC 後正在走過去的對象
   let clock = 0;
   const timeline = { scheduledAt: null, readyAt: null };
-  // waves＝接近觸發的次數；wavesPlayed＝實際播了揮手動畫的次數；hints＝減少動態效果時的文字提示次數
+  // waves＝接近觸發的次數；wavesPlayed＝實際播了揮手動畫的次數；hints＝打招呼文字提示顯示的次數（兩種模式都會顯示）
   const stats = { chats: 0, waves: 0, chatWaves: 0, wavesByRole: {}, wavesPlayed: 0, hints: 0, approaches: 0, approachFailed: 0, typeMs: [] };
   let helloRole = null;
 
@@ -209,8 +214,8 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
         if (chat?.member.role === spot.role) continue;
         stats.waves += 1;
         stats.wavesByRole[spot.role] = (stats.wavesByRole[spot.role] ?? 0) + 1;
-        if (cast.wave(spot.role) === 'static') {
-          // 減少動態效果：不播揮手，改在頭上顯示一句短提示
+        if (shouldShowHello(cast.wave(spot.role))) {
+          // 兩種模式都在頭上顯示同一句短提示（揮手可能被家具擋住；減少動態時只有這句提示）
           ui.showHello();
           helloRole = spot.role;
           stats.hints += 1;

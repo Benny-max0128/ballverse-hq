@@ -13,7 +13,7 @@ import { MOVE, createMover, createWalkWorld } from '../src/controls/mover.js';
 import { createNavGrid } from '../src/controls/navGrid.js';
 import { createTypewriter, splitGraphemes } from '../src/interaction/dialogue.js';
 import { APPROACH, approachCandidates, approachNpc } from '../src/interaction/npcApproach.js';
-import { dialogueContent } from '../src/interaction/npcs.js';
+import { dialogueContent, shouldShowHello } from '../src/interaction/npcs.js';
 import { PROXIMITY, createProximity } from '../src/interaction/proximity.js';
 import { getNpcTourRoute, getTourRoute } from '../src/interaction/tour.js';
 import {
@@ -503,6 +503,26 @@ test('揮手的條件：總覽（非跟隨）不播；12 m 外不播；閒置休
   const r = cast.update(1 / 30, view(at, { rest: 1 }));
   assert.ok(r.animating, '回報需要繼續畫，主迴圈才不會停下');
   cast.dispose();
+});
+
+test('打招呼提示：播動畫（正常）與不播（減少動態）都顯示；還沒建好的不顯示；兩種模式的揮手與提示計數各自獨立', () => {
+  const normal = makeCast().cast;
+  const reduced = createCast(new THREE.Scene(), castMembers(company), { reducedMotion: true });
+  while (normal.buildNext());
+  while (reduced.buildNext());
+  const at = spotOf('staff-c');
+  const n = normal.wave('staff-c');
+  const r = reduced.wave('staff-c');
+  assert.equal(n, 'played');
+  assert.equal(r, 'static');
+  assert.ok(shouldShowHello(n) && shouldShowHello(r), '兩種模式都顯示提示');
+  assert.ok(!shouldShowHello(normal.wave('nobody')), '沒有這位 NPC 不顯示');
+  normal.update(1 / 30, view(at));
+  reduced.update(1 / 30, view(at));
+  assert.equal(normal.wavesPlayed, 1, '正常模式：提示不影響「實際播放」計數');
+  assert.equal(reduced.wavesPlayed, 0, '減少動態：沒有播放');
+  normal.dispose();
+  reduced.dispose();
 });
 
 test('接近／離開／再接近：進入 2.5 m 揮一次；離開再進入在冷卻內不重複，冷卻後再揮；離開時不重複', () => {

@@ -212,7 +212,7 @@ export function createPerfMonitor(container, scene, { buildId, timings, play = n
       `到達：${tr.reached.join('、') || '—'}${tr.failed.length ? `；失敗：${tr.failed.join('、')}` : ''}`,
       `經過區域：${tr.zones.join(' → ') || '—'}`,
       `卡住後重新規劃 ${tr.replans} 次、被擋住停下 ${tr.blocked} 次；碰撞重疊最大 ${(r.maxPenetration * 1000).toFixed(2)} mm`,
-      ...(r.npc ? [`NPC：同時播動作最多 ${r.npc.live} 位、完整模型最多 ${r.npc.near} 位；揮手觸發 ${r.npc.waves} 次、實際播放 ${r.npc.played} 次、文字提示 ${r.npc.hints} 次`] : []),
+      ...(r.npc ? [`NPC：同時播動作最多 ${r.npc.live} 位、完整模型最多 ${r.npc.near} 位；揮手觸發 ${r.npc.waves} 次、實際播放 ${r.npc.played} 次、打招呼提示 ${r.npc.hints} 次`] : []),
       verdictLine(r),
       tr.cancelled ? '⚠ 測試被手動操作或切到背景中斷，這次結果不可靠，請重測。' : '',
       tr.timedOut ? `（到 ${TOUR_SECONDS} 秒停止）` : '',
@@ -234,7 +234,7 @@ export function createPerfMonitor(container, scene, { buildId, timings, play = n
       `建立 ${st.built}/${st.total} 位：首次畫出 3D ${ms(scene.stats.firstFrameAt)} → 開始建立 ${ms(t.scheduledAt)} → 全部完成 ${ms(t.readyAt)}（自開啟頁面起算）`,
       `每位建立 平均 ${(st.built ? st.buildMs / st.built : 0).toFixed(1)} ms、最長 ${st.maxBuildMs.toFixed(1)} ms（一次只建一位，中間讓畫面先畫）`,
       `三角形：完整模型合計 ${st.nearTriangles}、簡化模型合計 ${st.farTriangles}；目前完整 ${st.levels.near} 位、簡化 ${st.levels.far} 位、播動作 ${st.live} 位`,
-      `揮手：工作人員接近觸發 ${npcs.stats.waves} 次；實際播放揮手動畫 ${npcs.stats.wavesPlayed} 次（含聊天開始時的打招呼 ${npcs.stats.chatWaves} 次）；減少動態的文字提示 ${npcs.stats.hints} 次`,
+      `揮手：工作人員接近觸發 ${npcs.stats.waves} 次；實際播放揮手動畫 ${npcs.stats.wavesPlayed} 次（含聊天開始時的打招呼 ${npcs.stats.chatWaves} 次）；打招呼文字提示 ${npcs.stats.hints} 次（兩種模式都會顯示）`,
       `互動：聊天 ${npcs.stats.chats} 次、點 NPC 走過去 ${npcs.stats.approaches} 次（失敗 ${npcs.stats.approachFailed}）`,
       '',
     ];
