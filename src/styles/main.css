@@ -1231,6 +1231,8 @@ h1 {
 
 .ops-door {
   display: grid;
+  /* 欄寬不超過卡片：部門名稱縮成一行（不換行）時，不會把卡片撐出橫向溢出 */
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.25rem;
   max-height: 12rem;
   overflow: hidden;
