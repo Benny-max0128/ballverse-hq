@@ -1,6 +1,7 @@
 // 第 3 階段的操作：鍵盤、手機搖桿、點地板移動，接到球球的移動、鏡頭跟隨、區域判定與提示。
 // 所有輸入在離開畫面（切換 App、轉向、失去焦點、開啟文字版）時清空並停下，不會自己繼續走。
 // 第 4 階段：NPC（npcs.js）每格由這裡一起更新；聊天時鎖住移動輸入，但手指拖動仍不會捲動整頁。
+// 第 6B 階段：營運（opsHub.js）每格一起判斷門口與老闆室道具；面板開著時同樣鎖住移動。
 import { createPlayer } from '../characters/player.js';
 import { createGestures } from '../controls/gestures.js';
 import { createJoystick } from '../controls/joystick.js';
@@ -18,7 +19,7 @@ const REST_FADE_SECONDS = 0.8;
 const WHEEL_ZOOM = 0.0015;
 const KEY_ZOOM = 1.15;
 /** 遊戲畫面上仍可用手指捲動的區域。 */
-const SCROLLABLE = '.text-view, .perf-panel, .chat-dialog';
+const SCROLLABLE = '.text-view, .perf-panel, .chat-dialog, .ops-dialog';
 
 export const MESSAGES = {
   enter: (name) => `你進入了：${name}`,
@@ -43,6 +44,9 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
   let locked = false;
   const canMove = () => enabled && !locked;
   let npcs = null;
+  let ops = null;
+  // 每格傳給 ops 的位置（重複使用同一個物件）
+  const opsFrame = { x: 0, z: 0, zoneId: null, speed: 0, follow: false, settled: false };
   // 待機時間用真實時間計算：畫面很慢時每格 dt 會被限制在 0.1 秒，不能用累加 dt
   let lastActiveAt = performance.now();
   let idle = 0;
@@ -281,6 +285,15 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
           events,
         })
       : null;
+    if (ops) {
+      opsFrame.x = s.x;
+      opsFrame.z = s.z;
+      opsFrame.zoneId = zones.current ? zones.current.id : null;
+      opsFrame.speed = s.speed;
+      opsFrame.follow = rig.mode === 'follow';
+      opsFrame.settled = wasFollowing && rig.blend === 1;
+      ops.update(opsFrame);
+    }
 
     if (moving || player.animating || cameraMoving || rig.transitioning) return 'active';
     if (rig.mode === 'follow' && !reduced && rest < 1) return 'idle';
@@ -332,6 +345,10 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
     attachNpcs(value) {
       npcs = value;
       npcs?.attach(this);
+    },
+    /** 接上營運（opsHub.js）：每格判斷門口與老闆室道具（不要求重畫）。 */
+    attachOps(value) {
+      ops = value;
     },
     setReducedMotion(value) {
       reduced = Boolean(value);

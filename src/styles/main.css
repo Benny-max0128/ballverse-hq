@@ -600,9 +600,11 @@ h1 {
   display: none;
 }
 
-/* 聊天中：搖桿與「看全景」收起，避免誤觸 */
+/* 聊天中（第 6B 階段：營運面板開著時也一樣）：搖桿與「看全景」收起，避免誤觸 */
 .hud.is-chatting .joystick-zone,
-.hud.is-chatting .hud-view {
+.hud.is-chatting .hud-view,
+.hud.is-panel .joystick-zone,
+.hud.is-panel .hud-view {
   display: none;
 }
 
@@ -660,7 +662,8 @@ h1 {
   pointer-events: none;
 }
 
-.hud-button.chat-button {
+.hud-button.chat-button,
+.hud-button.ops-button {
   bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 3.75rem);
   min-width: 4.5rem;
   min-height: 3.25rem;
@@ -671,7 +674,8 @@ h1 {
   cursor: pointer;
 }
 
-.chat-hint {
+.chat-hint,
+.ops-hint {
   position: absolute;
   bottom: max(1rem, env(safe-area-inset-bottom));
   left: 50%;
@@ -1109,4 +1113,560 @@ h1 {
   .hq-actions .hq-button {
     padding: 0 0.75rem;
   }
+}
+
+/* ---------- 第 6B 階段：營運燈號（門口卡片、進公司摘要、老闆室白板與今日一件事） ---------- */
+/* 燈號：圖形（■▲●）＋文字＋天數，不只靠顏色；圖形顏色只是輔助 */
+[data-level='red'] {
+  --ops-main: #c0392b;
+  --ops-tint: #fde2df;
+}
+
+[data-level='yellow'] {
+  --ops-main: #a86200;
+  --ops-tint: #fff1cc;
+}
+
+[data-level='green'] {
+  --ops-main: #1b8a4b;
+  --ops-tint: #e5f5ea;
+}
+
+.ops-icon {
+  margin-right: 0.25rem;
+  color: var(--ops-main);
+}
+
+.ops-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.5rem;
+  border: 1px solid var(--ops-main);
+  border-radius: 999px;
+  background: var(--ops-tint);
+  color: #2f2019;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.ops-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ops-chip {
+  padding: 0 0.5rem;
+  border: 1px solid var(--ops-main);
+  border-radius: 999px;
+  background: var(--ops-tint);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* 摘要與門口卡片：只顯示資訊，不接收點擊（摘要的 ✕ 除外）、不擋搖桿與點地板 */
+.ops-summary,
+.ops-door {
+  position: absolute;
+  top: calc(max(0.5rem, env(safe-area-inset-top)) + 9.5rem);
+  right: max(0.75rem, env(safe-area-inset-right));
+  left: max(0.75rem, env(safe-area-inset-left));
+  max-width: 28rem;
+  margin: 0 auto;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  background: rgb(255 250 242 / 0.96);
+  box-shadow: 0 2px 8px rgb(60 40 20 / 0.25);
+  color: #2f2019;
+  font-size: 1rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  animation: ops-in 0.2s ease-out;
+}
+
+.ops-summary {
+  border-left: 5px solid #8f2a3a;
+}
+
+.ops-summary-body {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.ops-summary-title {
+  padding-right: 2.75rem;
+  font-weight: 800;
+}
+
+.ops-summary-hint {
+  color: #5d493d;
+}
+
+.ops-summary-close {
+  position: absolute;
+  top: 0.125rem;
+  right: 0.125rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 50%;
+  background: #efe3d3;
+  color: #2f2019;
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.ops-summary-close:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.ops-door {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 12rem;
+  overflow: hidden;
+  border-left: 6px solid var(--ops-main);
+}
+
+.ops-door-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.ops-door-name {
+  font-weight: 800;
+}
+
+/* 卡片放不下時（opsUi.fitDoor 加上 is-compact）：部門名稱縮成一行、過長以「…」結尾，和燈號排同一行 */
+.ops-door.is-compact .ops-door-name {
+  flex: 1 1 3em;
+  min-width: 3em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ops-door-level {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+.ops-door-days {
+  font-weight: 700;
+}
+
+.ops-door-reason,
+.ops-door-more {
+  color: #5d493d;
+}
+
+.ops-door-tasks {
+  display: grid;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 每項任務最多兩行（手機橫式一行）；完整內容在老闆室白板與文字版 */
+.ops-door-task {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ops-door-task-meta {
+  color: #5d493d;
+  font-weight: 700;
+}
+
+.ops-door-task-title {
+  font-weight: 600;
+}
+
+/* 直式：門口卡片放在搖桿上方（球球下面），不蓋到球球、也不蓋到門口上方的 3D 燈號牌；
+   高度再由 opsUi.fitDoor 依球球可能出現的範圍縮小（放不下就少列幾項任務） */
+@media (orientation: portrait) {
+  .ops-door {
+    top: auto;
+    bottom: calc(env(safe-area-inset-bottom) + 1.5rem + 124px + 0.5rem);
+    animation-name: ops-in-up;
+  }
+}
+
+/* 矮的直式手機：摘要不放提示句，跟隨畫面時才不會蓋到球球 */
+@media (orientation: portrait) and (max-height: 700px) {
+  .ops-summary-hint {
+    display: none;
+  }
+}
+
+/* 手機橫式與桌面：
+   - 摘要排成一列，放在頂欄正下方中間（位置標籤與效能面板之間；提示訊息在更下面，不互相重疊，也不蓋到房間名牌）
+   - 門口卡片放在左上角位置標籤下面（只在跟隨畫面出現，這時沒有房間名牌） */
+@media (orientation: landscape) {
+  .ops-summary {
+    top: calc(max(0.5rem, env(safe-area-inset-top)) + 3rem);
+    right: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: max-content;
+    max-width: calc(100% - 16rem);
+    padding: 0 0 0 0.75rem;
+  }
+
+  .ops-summary-body {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .ops-summary-title {
+    padding-right: 0;
+    white-space: nowrap;
+  }
+
+  .ops-summary-body .ops-chips {
+    flex-wrap: nowrap;
+  }
+
+  .ops-summary-hint {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .ops-summary-close {
+    position: static;
+    flex: none;
+  }
+
+  .ops-door {
+    top: calc(max(0.5rem, env(safe-area-inset-top)) + 6.25rem);
+    right: auto;
+    width: min(20rem, calc(100% - 1.5rem));
+    margin: 0;
+  }
+}
+
+/* 手機橫式（矮）：摘要不放提示句；門口卡片任務只列一行，不蓋到左下角搖桿 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ops-summary-hint {
+    display: none;
+  }
+
+  .ops-door-task {
+    -webkit-line-clamp: 1;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 1024px) and (min-height: 501px) {
+  .ops-door {
+    width: 22rem;
+  }
+}
+
+@keyframes ops-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}
+
+@keyframes ops-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+}
+
+.ops-prompt {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.hud-button.ops-button {
+  cursor: pointer;
+}
+
+/* 白板與今日一件事：手機從底部展開；桌面與手機橫式在右側欄 */
+.ops-dialog {
+  position: absolute;
+  right: max(0.75rem, env(safe-area-inset-right));
+  bottom: max(0.75rem, env(safe-area-inset-bottom));
+  left: max(0.75rem, env(safe-area-inset-left));
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 40rem;
+  max-height: min(60dvh, 34rem);
+  margin: 0 auto;
+  padding: 0.875rem 1rem 0.75rem;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  border-top: 5px solid #8f2a3a;
+  border-radius: 1rem;
+  background: #fffaf2;
+  box-shadow: 0 6px 24px rgb(40 25 15 / 0.3);
+  color: #2f2019;
+}
+
+.ops-dialog:focus {
+  outline: none;
+}
+
+.ops-dialog:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.ops-header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: start;
+  column-gap: 0.75rem;
+}
+
+.ops-title {
+  grid-column: 1;
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+
+.ops-subtitle {
+  grid-column: 1;
+  margin: 0;
+  color: #6b5446;
+  font-size: 1rem;
+}
+
+.ops-close {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 50%;
+  background: #efe3d3;
+  color: #2f2019;
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ops-body {
+  display: grid;
+  flex: 1 1 auto;
+  align-content: start;
+  gap: 0.5rem;
+  min-height: 4rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  font-size: 1rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.ops-nowrap {
+  white-space: nowrap;
+}
+
+.ops-note,
+.ops-row-meta,
+.ops-row-where,
+.ops-tie {
+  margin: 0;
+  color: #5d493d;
+}
+
+.ops-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding-left: 1.75rem;
+}
+
+.ops-row,
+.ops-today {
+  padding: 0.375rem 0.625rem;
+  border-left: 4px solid var(--ops-main);
+  border-radius: 0.375rem;
+  background: #f6ecdd;
+}
+
+.ops-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin: 0;
+}
+
+.ops-row-days {
+  font-weight: 700;
+}
+
+.ops-row-title,
+.ops-today-title {
+  margin: 0;
+  font-weight: 700;
+}
+
+.ops-today-title {
+  font-size: 1.125rem;
+}
+
+.ops-subhead {
+  margin: 0.25rem 0 0;
+  font-size: 1rem;
+}
+
+.ops-why,
+.ops-empty {
+  margin: 0;
+}
+
+.ops-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.ops-primary {
+  min-width: 5.5rem;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: #2f2019;
+  color: #fff8ee;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ops-close:focus-visible,
+.ops-primary:focus-visible,
+.ops-body:focus-visible {
+  outline: 3px solid #2563eb;
+  outline-offset: 2px;
+}
+
+@media (min-width: 768px) {
+  .ops-dialog {
+    top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.5rem);
+    left: auto;
+    width: 24rem;
+    max-width: calc(100% - 1.5rem);
+    max-height: none;
+    margin: 0;
+  }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+  .ops-dialog {
+    top: calc(max(0.5rem, env(safe-area-inset-top)) + 3rem);
+    left: auto;
+    width: min(30rem, 62%);
+    max-height: none;
+    margin: 0;
+  }
+}
+
+.ops-summary[hidden],
+.ops-door[hidden],
+.ops-prompt[hidden],
+.ops-hint[hidden],
+.ops-dialog[hidden] {
+  display: none;
+}
+
+.hq.is-text .ops-prompt,
+.hq.is-text .ops-dialog {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ops-summary,
+  .ops-door {
+    animation: none;
+  }
+}
+
+/* 文字版的今日營運 */
+.ops-text {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  border-top: 0.375rem solid #8f2a3a;
+}
+
+.ops-text h2 {
+  font-size: 1.375rem;
+}
+
+.ops-text h3 {
+  margin-top: 0.5rem;
+  font-size: 1rem;
+}
+
+.ops-text-depts,
+.ops-text-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ops-text-board {
+  padding-left: 1.75rem;
+  list-style: decimal;
+}
+
+.ops-text-dept,
+.ops-text-task {
+  padding: 0.375rem 0.625rem;
+  border-left: 4px solid var(--ops-main);
+  border-radius: 0.375rem;
+  background: #f6ecdd;
+}
+
+.ops-text-causes {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.ops-text-meta,
+.ops-text-summary,
+.ops-text-empty {
+  color: var(--ink-soft);
+}
+
+.ops-text-task-title {
+  font-weight: 600;
 }

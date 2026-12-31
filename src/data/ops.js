@@ -34,16 +34,17 @@ export function taskSignal(task, today) {
   return { level: levelFor(days), days };
 }
 
-const ageWord = (days) => {
+/** 未更新天數的文字；不顯示負天數（更新日期在今天之後）。 */
+export function daysText(days) {
   if (days < 0) return '更新日期在今天之後';
   if (days === 0) return '今天更新';
   return `${days} 天未更新`;
-};
+}
 
 /** 燈號文字，例如「▲ 注意｜9 天未更新」「■ 久未更新｜16 天未更新」「● 正常｜沒有未完成任務」。 */
 export function signalLabel(level, days) {
   const signal = SIGNALS[level];
-  const detail = days === null || days === undefined ? '沒有未完成任務' : ageWord(days);
+  const detail = days === null || days === undefined ? '沒有未完成任務' : daysText(days);
   return `${signal.icon} ${signal.text}｜${detail}`;
 }
 

@@ -8,6 +8,7 @@ import { buildItem } from './furniture.js';
 import { bakeStatic } from './kit.js';
 import { BUILDING, COURT, OUTDOOR, ROOMS, getPlacedItems, getRoom } from './layout.js';
 import { addLights } from './lighting.js';
+import { createOpsBoards } from './opsBoards.js';
 import { buildSigns } from './signs.js';
 import { getRoomSignContent } from './signContent.js';
 import { COLORS } from './theme.js';
@@ -93,6 +94,10 @@ export async function createScene({ container, data, onContextLost, onRender }) 
     }
   }
   world.add(buildSigns(content));
+  // 第 6B 階段：門口燈號牌、白板與今日一件事立牌（牌面共用一張圖集，合併後仍可重畫）
+  const opsBoards = createOpsBoards();
+  opsBoards.draw(null);
+  world.add(opsBoards.group);
   const baked = bakeStatic(world);
   baked.name = 'static-scene';
   scene.add(baked);
@@ -319,6 +324,8 @@ export async function createScene({ container, data, onContextLost, onRender }) 
     wake,
     /** 鏡頭控制（總覽／跟隨、縮放）。 */
     rig,
+    /** 第 6B 階段的 3D 牌子（opsBoards.draw 後呼叫 requestRender）。 */
+    opsBoards,
     viewport,
     pick,
     pickRay,
@@ -385,6 +392,7 @@ export async function createScene({ container, data, onContextLost, onRender }) 
         if (object.isMesh) object.geometry.dispose();
       });
       disposeTextures();
+      opsBoards.dispose();
       renderer.dispose();
       canvas.remove();
     },

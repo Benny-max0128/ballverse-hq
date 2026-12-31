@@ -1,16 +1,20 @@
 // 總部畫面：3D 總部＋浮動名牌＋文字版切換；3D 無法使用時自動改用文字版。
 // 第 3 階段加入球球的操作（play.js）與遊戲介面（hud.js）：總覽時顯示名牌，跟隨球球時收起名牌。
 // 第 4 階段加入九位 NPC 與聊天（npcs.js）：首次畫面出現後才分批建立；名牌避開 NPC。
+// 第 6B 階段加入營運畫面（opsHub.js）：門口燈號、進公司摘要、老闆室白板與今日一件事；文字版同步顯示。
 import { createAudio } from '../audio/engine.js';
 import { createNpcs } from '../interaction/npcs.js';
+import { createOpsHub } from '../interaction/opsHub.js';
 import { createPlay } from '../interaction/play.js';
 import { createScene } from '../scene/createScene.js';
+import { createOpsState } from '../data/opsView.js';
 import { ROOMS } from '../scene/layout.js';
 import { getRoomSignContent } from '../scene/signContent.js';
 import { renderCompany } from './renderCompany.js';
 import { preferredLabelModes } from './labelLayout.js';
 import { createAudioControl } from './audioControl.js';
 import { createHud } from './hud.js';
+import { createOpsText } from './opsText.js';
 import { createRoomLabels } from './roomLabels.js';
 
 const UNAVAILABLE = '這個裝置或瀏覽器無法顯示 3D 畫面，已改用文字版。';
@@ -76,6 +80,18 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
   const textBody = el('div', 'page');
   textView.append(textBar, notice, textBody);
   renderCompany(textBody, data);
+  // 今日營運（燈號、今日一件事、總覽白板）：放在公司介紹下面；台灣跨日、回到前景、打開文字版時重算
+  const opsState = createOpsState(data);
+  const opsText = createOpsText();
+  textBody.querySelector('.company')?.after(opsText.root);
+  opsText.render(opsState.model);
+  opsState.onChange((model) => opsText.render(model));
+  opsState.start();
+  const refreshOps = () => {
+    if (!document.hidden) opsState.refresh();
+  };
+  document.addEventListener('visibilitychange', refreshOps);
+  window.addEventListener('focus', refreshOps);
 
   shell.append(stage, leaders, labelLayer, bar, textView);
   root.replaceChildren(shell);
@@ -90,8 +106,10 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
   let play = null;
   let hud = null;
   let npcs = null;
+  let ops = null;
 
   function showText(message = '', canReturn = true) {
+    ops?.reset();
     npcs?.reset();
     play?.setEnabled(false);
     audio.setActive(false);
@@ -100,6 +118,8 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
     back.hidden = !canReturn;
     notice.hidden = !message;
     notice.textContent = message;
+    opsState.refresh();
+    opsText.render(opsState.model);
     textView.scrollTop = 0;
     (canReturn ? back : textView).focus?.();
   }
@@ -125,6 +145,8 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
         perf?.onRender();
         // 首次畫面出現後才開始分批建立 NPC（只排程一次）
         npcs?.scheduleBuild();
+        // 進公司摘要：首次畫面出現後顯示一次（之後再呼叫不會重複）
+        ops?.showSummary();
       },
     });
   } catch (error) {
@@ -152,6 +174,13 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
   });
   npcs = createNpcs({ scene, data, hud, shell, reducedMotion: reduceQuery.matches, audio, onPanelChange: () => scheduleLayout() });
   play.attachNpcs(npcs);
+  ops = createOpsHub({
+    scene, state: opsState, hud, shell, play, npcs, audio,
+    onPanelChange: () => scheduleLayout(),
+    onSummaryChange: () => scheduleLayout(),
+  });
+  play.attachOps(ops);
+  if (scene.stats.renders > 0) ops.showSummary();
   reduceQuery.addEventListener?.('change', () => {
     play.setReducedMotion(reduceQuery.matches);
     npcs.setReducedMotion(reduceQuery.matches);
@@ -177,7 +206,7 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
     // 跟隨鏡頭：球球不進入頂欄、safe area，手機上也避開左下角搖桿
     const followInsets = { ...insets, bottom: insets.bottom + (hud.touch ? 110 : 0) };
     // 四格面板打開時，球球要留在面板旁邊／上方看得到的地方
-    const panel = npcs?.panelInsets();
+    const panel = npcs?.panelInsets() ?? ops?.panelInsets();
     if (panel) {
       followInsets.right = Math.max(followInsets.right, panel.right + 24);
       followInsets.bottom = Math.max(followInsets.bottom, panel.bottom + 24);
@@ -192,6 +221,8 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
       .filter((node) => node && !node.hidden)
       .map(rectOf);
     if (hud.touch) hudRects.push(rectOf(hud.joystick.base));
+    // 進公司摘要顯示時，房間名牌也要避開它（收起後名牌回到原位）
+    if (ops?.summaryVisible) hudRects.push(rectOf(ops.ui.summary));
     labels.update({
       anchors: scene.projectAnchors(),
       viewport: { width, height },
@@ -248,7 +279,10 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
       play,
       hud,
       npcs,
+      ops,
+      opsState,
+      opsText,
     };
   }
-  return { mode: '3d', scene, play, npcs };
+  return { mode: '3d', scene, play, npcs, ops };
 }

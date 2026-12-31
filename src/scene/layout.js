@@ -522,6 +522,44 @@ export function getZones() {
   ];
 }
 
+/**
+ * 第 6 階段：部門門口的燈號牌。立在門旁的牆頂上（不占地面、不擋路），和門洞與房間招牌錯開。
+ * side 為門所在的牆；from/to 為沿牆的範圍（房間座標）。
+ * 牌面一律朝鏡頭看得到的一側：南牆朝南、東牆朝東；社群部的門在西側隔間牆上，牌面朝東（房間內側）。
+ */
+export const DOOR_SIGNS = {
+  data: { side: 'S', from: 1.7, to: 3.5 },
+  schedule: { side: 'S', from: 6.5, to: 8.3 },
+  design: { side: 'S', from: 6.5, to: 8.3 },
+  video: { side: 'E', from: 7.5, to: 9.3 },
+  social: { side: 'W', from: 7.5, to: 9.3 },
+};
+
+/** 燈號牌的位置（建築座標）：x、z 為牌面中心在牆厚中央的位置，top 為牆頂高度，normal 為牌面朝向（'z' 朝南、'x' 朝東）。 */
+export function getDoorSignPlacement(roomId) {
+  const room = getRoom(roomId);
+  const sign = DOOR_SIGNS[roomId];
+  if (!room || !sign) return null;
+  const t = WALL.thickness;
+  const mid = (sign.from + sign.to) / 2;
+  const width = sign.to - sign.from;
+  const top = wallHeight(sign.side, isExteriorSide(room, sign.side));
+  if (sign.side === 'S') return { x: room.x + mid, z: room.z + room.d - t / 2, top, width, normal: 'z' };
+  if (sign.side === 'N') return { x: room.x + mid, z: room.z + t / 2, top, width, normal: 'z' };
+  if (sign.side === 'E') return { x: room.x + room.w - t / 2, z: room.z + mid, top, width, normal: 'x' };
+  return { x: room.x + t / 2, z: room.z + mid, top, width, normal: 'x' };
+}
+
+/**
+ * 第 6 階段：老闆室可以互動的道具。走進 area（房間座標，球球中心的範圍）就出現按鈕，桌機也可以按空白鍵。
+ * - board：總覽白板（白板正面朝東，範圍在白板前方）。
+ * - today：今日一件事（老闆桌西側；總管站在桌子正前方，範圍刻意放在離總管 2 m 以外，兩個按鈕不會同時出現）。
+ */
+export const OPS_PROPS = [
+  { id: 'board', roomId: BOSS_ROOM_ID, itemId: 'boss-whiteboard', area: [0.75, 7.2, 2.4, 10.4] },
+  { id: 'today', roomId: BOSS_ROOM_ID, itemId: 'boss-desk', area: [5.8, 2.4, 7.1, 4.4] },
+];
+
 /** 招牌在南側矮牆上的位置（建築座標）。 */
 export function getSignPlacement(room) {
   const { from, to } = room.sign;
