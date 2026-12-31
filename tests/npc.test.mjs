@@ -13,7 +13,7 @@ import { MOVE, createMover, createWalkWorld } from '../src/controls/mover.js';
 import { createNavGrid } from '../src/controls/navGrid.js';
 import { createTypewriter, splitGraphemes } from '../src/interaction/dialogue.js';
 import { APPROACH, approachCandidates, approachNpc } from '../src/interaction/npcApproach.js';
-import { dialogueContent, shouldShowHello } from '../src/interaction/npcs.js';
+import { dialogueContent, helloText, shouldShowHello } from '../src/interaction/npcs.js';
 import { PROXIMITY, createProximity } from '../src/interaction/proximity.js';
 import { getNpcTourRoute, getTourRoute } from '../src/interaction/tour.js';
 import {
@@ -653,4 +653,14 @@ test('效能判定：平均 ≥ 30、每秒最低 ≥ 24、p95 ≤ 50 ms 才算�
 test('房間資料沒有被 NPC 改動（ROOMS 家具數量與 3B 相同）', () => {
   // NPC 是另外的資料（NPC_SPOTS），不寫進房間家具清單
   assert.ok(ROOMS.every((room) => room.furniture.every((f) => !String(f.id).startsWith('npc-'))));
+});
+
+test('打招呼提示文字：播動畫維持原文；減少動態（不播）加註原因，且不會太長', async () => {
+  const { CHAT_TEXT } = await import('../src/ui/chatUi.js');
+  assert.equal(helloText('played'), CHAT_TEXT.hello);
+  assert.equal(helloText('static'), CHAT_TEXT.helloReduced);
+  assert.notEqual(helloText('static'), helloText('played'));
+  assert.match(CHAT_TEXT.helloReduced, /減少動態/);
+  assert.match(CHAT_TEXT.helloReduced, /不揮手/);
+  assert.ok([...CHAT_TEXT.helloReduced].length <= 20, '手機直式一行放得下');
 });

@@ -229,6 +229,8 @@ const COMPILED = Object.fromEntries(Object.keys(CLIPS).map((role) => [role, comp
 
 /** 揮手：用沒拿東西的手（social 部門右手拿著自拍棒，改用左手）。 */
 const WAVE = { duration: 2.2, hz: 2.6 };
+/** 工作人員揮手的手臂角度（弧度）：中心、來回幅度、前臂彎曲 */
+export const STAFF_WAVE = { center: 2.4, amplitude: 0.75, forearm: -0.3 };
 function waveArm(role) {
   return role in MASCOTS && MASCOTS[role].prop.hand === RIGHT && MASCOTS[role].prop.kind === 'selfie' ? 'L' : 'R';
 }
@@ -297,13 +299,15 @@ export function createCastAnimator(role, { reducedMotion = false, phase = 0, see
     const y = arm === 'R' ? CH.armRy : CH.armLy;
     // 球族的手臂是貼在球身下半部的短手套：往外、往上擺到約 60°，再高會陷進球身
     const targetX = -0.25;
-    const targetZ = side * (mascot ? 1.05 : 2.5) + side * (mascot ? 0.85 : 1.6) * swing; // 工作人員擺幅加大（遠看才看得出在揮手）
+    // 工作人員：手臂在「略高於水平」與「垂直」之間大幅來回（約 95°–180°，中心 137°、±43°；再低會碰到站在旁邊的球球），手肘伸直讓手的弧度更大，
+    // 手機畫面上才看得出是在揮手（原本 ±32°、手肘彎，擺動只有約 16 px，容易被看成在打字）
+    const targetZ = mascot ? side * 1.05 + side * 0.85 * swing : side * STAFF_WAVE.center + side * STAFF_WAVE.amplitude * (swing / 0.35);
     pose[x] += (targetX - pose[x]) * w;
     pose[y] += (0 - pose[y]) * w;
     pose[z] += (targetZ - pose[z]) * w;
     if (!mascot) {
       const f = arm === 'R' ? CH.foreR : CH.foreL;
-      pose[f] += (-0.55 - pose[f]) * w;
+      pose[f] += (STAFF_WAVE.forearm - pose[f]) * w;
     } else {
       pose[CH.roll] += -side * 0.06 * w;
     }

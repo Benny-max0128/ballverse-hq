@@ -2,7 +2,7 @@
 // 3D 模型在 characters/cast.js；介面在 ui/chatUi.js；這裡只負責把狀態接起來。
 // 聊天中：球球停下、所有移動輸入清空並停用，手機搖桿隱藏；關閉後馬上可以繼續走。
 import { castMembers, createCast } from '../characters/cast.js';
-import { createChatUi } from '../ui/chatUi.js';
+import { CHAT_TEXT, createChatUi } from '../ui/chatUi.js';
 import { panelModel, taipeiToday } from '../data/taskView.js';
 import { introModel } from '../data/companyView.js';
 import { createTypewriter, primaryAction } from './dialogue.js';
@@ -26,6 +26,11 @@ export function dialogueContent(member, data) {
 /** 接近工作人員的揮手結果：'played'（播動畫）與 'static'（減少動態、不播）都顯示打招呼提示；'skipped'（還沒建好）不顯示。 */
 export function shouldShowHello(result) {
   return result === 'played' || result === 'static';
+}
+
+/** 提示文字：播動畫時是一般打招呼；減少動態（不播）時加註原因，避免被誤認為揮手壞掉。 */
+export function helloText(result) {
+  return result === 'static' ? CHAT_TEXT.helloReduced : CHAT_TEXT.hello;
 }
 
 /**
@@ -248,9 +253,10 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
         if (chat?.member.role === spot.role) continue;
         stats.waves += 1;
         stats.wavesByRole[spot.role] = (stats.wavesByRole[spot.role] ?? 0) + 1;
-        if (shouldShowHello(cast.wave(spot.role))) {
+        const waved = cast.wave(spot.role);
+        if (shouldShowHello(waved)) {
           // 兩種模式都在頭上顯示同一句短提示（揮手可能被家具擋住；減少動態時只有這句提示）
-          ui.showHello();
+          ui.showHello(helloText(waved));
           helloRole = spot.role;
           stats.hints += 1;
           scene.requestRender();

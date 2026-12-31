@@ -342,3 +342,30 @@ test('模型套姿勢與眨眼：applyCastPose 換閉眼貼圖、資源可以釋
   assert.ok(sawClosed, '8 秒內至少眨一次眼');
   assert.doesNotThrow(() => model.dispose());
 });
+
+test('工作人員揮手：手在手機畫面上要看得出來（持續階段擺動 ≥ 0.55 m）、不穿進頭（減少動態不揮手由 npc.test 的 cast.wave→static 涵蓋）', () => {
+  for (const role of ['staff-a', 'staff-b', 'staff-c']) {
+    const model = createCastModel(role, { color: '#27AE60' });
+    const animator = createCastAnimator(role);
+    animator.update(0.1);
+    animator.wave();
+    const pts = [];
+    let nearest = Infinity;
+    for (let i = 0; i < 132; i += 1) {
+      animator.update(1 / 60);
+      applyCastPose(model, animator);
+      model.root.updateMatrixWorld(true);
+      const hand = new THREE.Vector3(0, -0.25, 0);
+      model.bones.foreR.localToWorld(hand);
+      const head = new THREE.Vector3();
+      model.bones.head.localToWorld(head);
+      nearest = Math.min(nearest, hand.distanceTo(head));
+      if (animator.state.waveTime > 0.45 && animator.state.waveTime < 1.75) pts.push(hand);
+    }
+    const ext = (k) => Math.max(...pts.map((p) => p[k])) - Math.min(...pts.map((p) => p[k]));
+    const sweep = Math.hypot(ext('x'), ext('y'));
+    assert.ok(sweep >= 0.55, `${role} 揮手擺動 ${sweep.toFixed(2)} m（修正前約 0.43 m，修正後約 0.58 m）`);
+    assert.ok(nearest >= 0.3, `${role} 手離頭中心 ${nearest.toFixed(2)} m`);
+    model.dispose();
+  }
+});
