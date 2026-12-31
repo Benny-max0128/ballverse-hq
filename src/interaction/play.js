@@ -124,6 +124,7 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
         player.hideMarker();
         hud.showMiss(x, y);
         toast(MESSAGES.unreachable, 'warn');
+        audio?.play('unreachable');
         return;
       }
       player.hideMarker();
@@ -139,6 +140,7 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
       player.hideMarker();
       hud.showMiss(x, y);
       toast(MESSAGES.unreachable, 'warn');
+      audio?.play('unreachable');
       return;
     }
     const goal = mover.state.path.goal;
@@ -202,6 +204,7 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
 
   let lastBlend = rig.blend;
   let lastHops = 0;
+  let lastMode = 'idle';
   function onFrame(dt, now = performance.now()) {
     const input = canMove() ? readManual() : null;
     const hasInput = Boolean(input && input.m > 0);
@@ -214,7 +217,10 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
       if (event.type === 'blocked') {
         stats.blocked += 1;
         player.hideMarker();
-        if (!tour || tour.result.done) toast(MESSAGES.blocked, 'warn');
+        if (!tour || tour.result.done) {
+          toast(MESSAGES.blocked, 'warn');
+          audio?.play('unreachable');
+        }
       }
     }
     if (tour && !tour.result.done) {
@@ -232,6 +238,9 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
     const hops = hopState.mode === 'walk' ? Math.floor(hopState.hop) : lastHops;
     if (hops > lastHops) audio?.play('bounce', { rate: 0.95 + (hops % 3) * 0.05 });
     lastHops = hops;
+    // 停步回彈：走路 → 停下的那一刻響一次（之後要再走起來才會再響）
+    if (hopState.mode === 'settle' && lastMode === 'walk') audio?.play('stopBounce');
+    lastMode = hopState.mode;
     stats.maxPenetration = Math.max(stats.maxPenetration, world.collision.penetration(s.x, s.z, world.radius));
 
     const change = zones.update(s.x, s.z);
@@ -242,7 +251,7 @@ export function createPlay({ scene, hud, roomNames, reducedMotion = false, onVie
       if (tour && !tour.result.done) tour.result.zones.push(change.zone.id);
       if (change.zone.kind === 'room' && change.previous) {
         toast(MESSAGES.enter(name), 'enter');
-        audio?.play('door');
+        audio?.play('door', { variant: change.zone.id });
       }
     }
 

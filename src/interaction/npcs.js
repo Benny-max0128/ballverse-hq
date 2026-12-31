@@ -7,6 +7,7 @@ import { panelModel, taipeiToday } from '../data/taskView.js';
 import { introModel } from '../data/companyView.js';
 import { createTypewriter, primaryAction } from './dialogue.js';
 import { approachNpc } from './npcApproach.js';
+import { typingTick } from '../audio/sfx.js';
 import { PROXIMITY, createProximity } from './proximity.js';
 
 /**
@@ -257,6 +258,7 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
         if (shouldShowHello(waved)) {
           // 兩種模式都在頭上顯示同一句短提示（揮手可能被家具擋住；減少動態時只有這句提示）
           ui.showHello(helloText(waved));
+          audio?.play('wave');
           helloRole = spot.role;
           stats.hints += 1;
           scene.requestRender();
@@ -281,7 +283,8 @@ export function createNpcs({ scene, data, hud, shell, reducedMotion = false, onC
         const before = chat.typewriter.text.length;
         if (chat.typewriter.update(dt)) {
           ui.setText(chat.typewriter.text, chat.typewriter.done);
-          if (!chat.typewriter.done && Math.floor(chat.typewriter.text.length / 2) > Math.floor(before / 2)) audio?.play('tick');
+          // 每 3 個字才響一次；略過時文字一次補完、done 為 true，所以不會連響
+          if (!chat.typewriter.done && typingTick(before, chat.typewriter.text.length)) audio?.play('tick');
         }
         if (chat.typewriter.done) {
           chat.doneAt = performance.now();

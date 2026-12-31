@@ -3,8 +3,11 @@
 
 export const STORAGE_KEY = 'ballverse.audio';
 export const SETTINGS_VERSION = 1;
-/** 預設音量較小；音樂的實際輸出另外壓低，不蓋過提示音（見 busGain）。 */
-export const DEFAULT_SETTINGS = Object.freeze({ muted: false, sfx: 0.6, music: 0.4 });
+/**
+ * 預設音量較小；音樂的實際輸出另外壓低，不蓋過提示音（見 busGain）。
+ * 5B：音樂預設 25%（A 版 40%）。已經存過偏好的使用者照舊（版本號不變，不會被重設）。
+ */
+export const DEFAULT_SETTINGS = Object.freeze({ muted: false, sfx: 0.6, music: 0.25 });
 
 export function clampVolume(value, fallback) {
   const n = typeof value === 'number' ? value : Number.NaN;

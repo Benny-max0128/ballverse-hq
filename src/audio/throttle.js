@@ -2,10 +2,10 @@
 export const THROTTLE = {
   globalGapMs: 25,
   maxVoices: 10,
-  gapMs: { bounce: 95, door: 450, tick: 45, panelOpen: 160, panelClose: 160, button: 90, gacha: 300, correct: 300, wrong: 300 },
+  gapMs: { bounce: 95, stopBounce: 400, door: 450, tick: 60, panelOpen: 160, panelClose: 160, button: 90, wave: 1500, unreachable: 900, gacha: 300, correct: 300, wrong: 300 },
   defaultGapMs: 100,
   /** 這些是重要的提示音：不受全域最短間隔限制（不會被剛好同時的落地音或打字音擋掉）。 */
-  priority: ['door', 'panelOpen', 'panelClose', 'button', 'gacha', 'correct', 'wrong'],
+  priority: ['door', 'panelOpen', 'panelClose', 'button', 'wave', 'unreachable', 'gacha', 'correct', 'wrong'],
 };
 
 export function createThrottle(config = THROTTLE) {

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAudio } from '../src/audio/engine.js';
-import { CHORDS, MELODY, MELODY_PITCH_CLASSES, MUSIC, TIMBRES, createMusicScheduler, loopEvents, timbreFor } from '../src/audio/music.js';
+import { CHORDS, MELODY, MUSIC, PARTS, PART_NAMES, SECTIONS, STYLES, createMixer, createMusicScheduler, levelOf, loopEvents, loopSeconds, sectionOf, styleFor } from '../src/audio/music.js';
 import { DEFAULT_SETTINGS, STORAGE_KEY, busGain, clampVolume, loadSettings, normalizeSettings, saveSettings } from '../src/audio/settings.js';
-import { RESERVED_SFX, SFX, SFX_NAMES, TICK_VARIANTS, recipeDuration } from '../src/audio/sfx.js';
+import { DOOR_VARIANTS, RESERVED_SFX, SFX, SFX_NAMES, TICK_VARIANTS, TYPING, doorRecipe, recipeDuration, typingTick } from '../src/audio/sfx.js';
+import { INSTRUMENTS } from '../src/audio/synth.js';
 import { createThrottle } from '../src/audio/throttle.js';
 
 // ---- 假的 Web Audio（記錄用）----
@@ -13,8 +14,10 @@ function fakeContextClass(log = { created: [], resumes: 0, suspends: 0 }) {
       this.currentTime = 0;
       this.state = 'suspended';
       this.destination = { kind: 'destination' };
+      this.sampleRate = 8000;
       log.created.push(this);
       log.oscillators = [];
+      log.sources = [];
     }
     node(kind) {
       const node = { kind, connected: [], disconnect() {}, connect(target) { this.connected.push(target); return target; } };
@@ -22,7 +25,15 @@ function fakeContextClass(log = { created: [], resumes: 0, suspends: 0 }) {
     }
     createGain() {
       const n = this.node('gain');
-      const param = () => ({ value: 1, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime(v) { this.value = v; } });
+      const param = () => ({
+        value: 1,
+        events: [],
+        setValueAtTime(v, t) { this.events.push(['set', v, t]); },
+        linearRampToValueAtTime(v, t) { this.events.push(['ramp', v, t]); },
+        exponentialRampToValueAtTime() {},
+        cancelScheduledValues(t) { this.events.push(['cancel', t]); },
+        setTargetAtTime(v) { this.value = v; },
+      });
       n.gain = param();
       return n;
     }
@@ -34,6 +45,20 @@ function fakeContextClass(log = { created: [], resumes: 0, suspends: 0 }) {
     createBiquadFilter() {
       const n = this.node('filter');
       n.frequency = { value: 0 };
+      n.Q = { value: 1 };
+      return n;
+    }
+    createBuffer(channels, length) {
+      const data = new Float32Array(length);
+      return { length, getChannelData: () => data };
+    }
+    createBufferSource() {
+      const n = this.node('buffer');
+      n.started = null;
+      n.stopped = null;
+      n.start = (t) => { n.started = t; };
+      n.stop = (t) => { n.stopped = t; };
+      log.sources.push(n);
       return n;
     }
     createOscillator() {
@@ -66,7 +91,7 @@ function fakeDoc() {
 
 // ---- 偏好 ----
 test('偏好：預設音量較小、音樂增益上限比音效低', () => {
-  assert.deepEqual(DEFAULT_SETTINGS, { muted: false, sfx: 0.6, music: 0.4 });
+  assert.deepEqual(DEFAULT_SETTINGS, { muted: false, sfx: 0.6, music: 0.25 }, '5B：音樂預設 25%、音效 60%');
   assert.ok(busGain('music', 1, false) < busGain('sfx', 1, false));
   assert.ok(busGain('music', DEFAULT_SETTINGS.music, false) < busGain('sfx', DEFAULT_SETTINGS.sfx, false) / 2, '預設時音樂遠小於音效');
   assert.equal(busGain('sfx', 1, true), 0);
@@ -101,16 +126,42 @@ test('音效：每個配方的頻率、長度、音量都在合理範圍；預�
     assert.ok(recipe.length >= 1, name);
     assert.ok(recipeDuration(recipe) <= 0.6, `${name} 不超過 0.6 秒`);
     for (const v of recipe) {
-      assert.ok(['sine', 'triangle', 'square', 'sawtooth'].includes(v.type), name);
-      assert.ok(v.f0 >= 100 && v.f0 <= 4000, `${name} f0=${v.f0}`);
+      assert.ok(['sine', 'triangle', 'square', 'sawtooth', 'noise'].includes(v.type), name);
+      if (v.type === 'noise') assert.ok(v.filter && v.filter.f >= 200 && v.filter.f <= 9000 && !v.f0, `${name} 噪音一定要有濾波`);
+      else assert.ok(v.f0 >= 100 && v.f0 <= 4000, `${name} f0=${v.f0}`);
       if (v.f1) assert.ok(v.f1 >= 50 && v.f1 <= 4000);
       assert.ok(v.d > 0 && v.t >= 0 && v.g > 0 && v.g <= 0.6, `${name} 增益 ≤0.6`);
     }
     const peak = Math.max(...recipe.map((a) => recipe.filter((b) => b.t < a.t + a.d && a.t < b.t + b.d).reduce((sum, b) => sum + b.g, 0)));
     assert.ok(peak <= 0.8, `${name} 同時發聲的增益總和 ${peak.toFixed(2)} 不爆音`);
   }
-  for (const name of ['bounce', 'door', 'tick', 'panelOpen', 'panelClose', 'button', ...RESERVED_SFX]) assert.ok(SFX_NAMES.includes(name), name);
+  for (const name of ['bounce', 'stopBounce', 'door', 'tick', 'panelOpen', 'panelClose', 'button', 'wave', 'unreachable', ...RESERVED_SFX]) assert.ok(SFX_NAMES.includes(name), name);
   for (const v of TICK_VARIANTS) assert.ok(SFX[v]);
+  for (const key of Object.values(DOOR_VARIANTS)) assert.ok(SFX[key], key);
+});
+
+// 配方的粗略響度：各聲部峰值的平方和（同時發聲的部分）開根號
+const energy = (recipe) => Math.sqrt(recipe.reduce((sum, v) => sum + v.g * v.g * v.d, 0));
+
+test('音效 5B：打字比 A 版小 40%、每 3 字才響、同一格前進很多字只響一次；不可達提示低而柔', () => {
+  const A_TICK = [{ g: 0.09, d: 0.022 }, { g: 0.05, d: 0.016 }];
+  for (const v of TICK_VARIANTS) assert.ok(Math.abs(energy(SFX[v]) / energy(A_TICK) - 0.6) < 0.01, `${v} 是 A 版的 60%`);
+  assert.equal(TYPING.everyChars, 3);
+  let ticks = 0;
+  for (let n = 1; n <= 30; n += 1) if (typingTick(n - 1, n)) ticks += 1;
+  assert.equal(ticks, 10, '30 字響 10 次');
+  assert.equal(typingTick(3, 30), true, '一格跳很多字也只回傳一次 true');
+  assert.equal(typingTick(4, 5), false);
+  assert.ok(SFX.unreachable.every((v) => v.f0 <= 260 && v.type !== 'square'), '不可達：低音、不用刺耳的方波');
+  assert.ok(SFX.button.every((v) => (v.f0 ?? 0) <= 1000) && recipeDuration(SFX.button) <= 0.06, 'Pop：短、不尖');
+  assert.ok(SFX.stopBounce.every((v) => v.g <= 0.2), '停步回彈比落地輕');
+});
+
+test('音效 5B：各部門與老闆室各有自己的進門短音，以固定 ID 配對；其他區域用通用進門音', () => {
+  for (const id of ['boss', 'data', 'schedule', 'design', 'video', 'social']) assert.notEqual(doorRecipe(id), 'door', id);
+  assert.equal(new Set(Object.values(DOOR_VARIANTS)).size, 6, '六個都不一樣');
+  for (const other of [null, undefined, '', 'lobby', 'toString', '__proto__']) assert.equal(doorRecipe(other), 'door', String(other));
+  for (const key of Object.values(DOOR_VARIANTS)) assert.ok(recipeDuration(SFX[key]) <= 0.6, key);
 });
 
 // ---- 節流 ----
@@ -129,28 +180,76 @@ test('節流：同種音效最短間隔、全域最短間隔、同時發聲上�
 });
 
 // ---- 音樂 ----
-test('音樂：原創短循環，16 拍、旋律只用 C 大調五聲音階、音符長度不跨出循環', () => {
-  assert.equal(MUSIC.beatsPerLoop, 16);
-  assert.equal(CHORDS.length, 4);
-  for (const [beat, midi, dur] of MELODY) {
-    assert.ok(MELODY_PITCH_CLASSES.includes(midi % 12), `旋律音 ${midi}`);
-    assert.ok(beat >= 0 && beat + dur <= 16 + 1e-9 && midi >= 60 && midi <= 84);
+test('音樂 5B：86 BPM、24 小節約 67 秒的無縫循環，有 A／B／留白／A\' 段落', () => {
+  assert.ok(MUSIC.bpm >= 82 && MUSIC.bpm <= 90);
+  assert.equal(MUSIC.beatsPerLoop, MUSIC.bars * 4);
+  assert.ok(loopSeconds() >= 60 && loopSeconds() <= 90, `循環 ${loopSeconds().toFixed(1)} 秒`);
+  assert.deepEqual(SECTIONS.map((x) => x.name), ['A', 'B', 'break', 'A2']);
+  assert.equal(sectionOf(0), 'A');
+  assert.equal(sectionOf(17), 'break');
+  assert.equal(sectionOf(24), 'A', '循環回到開頭');
+  // 和弦連續覆蓋整個循環、沒有空隙或重疊
+  let beat = 0;
+  for (const c of CHORDS) {
+    assert.ok(Math.abs(c.beat - beat) < 1e-9, `${c.name} 從第 ${c.beat} 拍開始`);
+    assert.ok(c.tones.length >= 3 && c.tones.every((m) => m >= 48 && m <= 72) && c.root >= 33 && c.root <= 48, c.name);
+    beat += c.len;
   }
+  assert.equal(beat, MUSIC.beatsPerLoop);
+  for (const [b, midi, dur] of MELODY) assert.ok(b >= 0 && b + dur <= MUSIC.beatsPerLoop + 1e-9 && midi >= 62 && midi <= 84, `旋律 ${b}`);
+  // 留白：留白段的旋律音、鼓聲都比 A 段少很多
   const events = loopEvents();
+  const inBars = (from, to, part) => events.filter((e) => e.part === part && e.beat >= from * 4 && e.beat < to * 4).length;
+  assert.ok(inBars(16, 20, 'lead') <= 2 && inBars(0, 4, 'lead') >= 8, '留白段旋律很少');
+  assert.equal(inBars(16, 20, 'kick'), 0, '留白段沒有大鼓');
   assert.ok(events.every((e, i) => i === 0 || events[i - 1].beat <= e.beat), '依起拍排序');
-  assert.ok(events.every((e) => e.beat < 16 && e.gain > 0 && e.gain < 0.3));
-  assert.equal(events.filter((e) => e.part === 'lead').length, MELODY.length);
-  assert.ok(events.filter((e) => e.part === 'lead' && e.midi < 60).length === 0);
-  // 不能與現有歌曲相同：旋律是 21 個自己寫的音（不做相似度檢測，只確認不是常見的前奏音型）
-  assert.ok(new Set(MELODY.map((m) => m[1])).size >= 5);
+  assert.ok(events.every((e) => e.beat >= 0 && e.beat < MUSIC.beatsPerLoop + MUSIC.swing && e.gain > 0 && e.gain < 0.6 && PARTS[e.part]));
+  for (const part of PART_NAMES) assert.ok(INSTRUMENTS[PARTS[part]], `${part} 有樂器`);
+  // 同樣的資料每次產生的結果都一樣（力度變化用固定種子）
+  assert.deepEqual(loopEvents(), events);
 });
 
-test('音樂：區域音色固定且依區域變化（同一區域永遠一樣）', () => {
-  assert.equal(timbreFor({ kind: 'room', id: 'a' }).name, timbreFor({ kind: 'room', id: 'a' }).name);
-  const names = new Set(['x', 'y', 'z', 'q', 'w', 'e', 'r', 't', 'u', 'i'].map((id) => timbreFor({ kind: 'room', id }).name));
-  assert.ok(names.size >= 3, '不同區域有不同音色');
-  assert.equal(timbreFor(null), TIMBRES[0]);
-  assert.ok(TIMBRES.every((t) => t.cutoff >= 1000 && t.leadGain > 0));
+test('音樂 5B：區域風格以固定 ID 配對；八種風格各有自己的特色聲部、核心聲部共用', () => {
+  const zones = { boss: 'boss', data: 'data', schedule: 'schedule', design: 'design', video: 'video', social: 'social' };
+  for (const [id, style] of Object.entries(zones)) assert.equal(styleFor({ kind: 'room', id }), style);
+  assert.equal(styleFor({ kind: 'court', id: 'court' }), 'court');
+  for (const z of [null, { kind: 'lobby', id: 'lobby' }, { kind: 'corridor', id: 'corridor-north' }, { kind: 'yard', id: 'yard' }, { kind: 'room', id: 'hasOwnProperty' }]) assert.equal(styleFor(z), 'lobby');
+  assert.equal(Object.keys(STYLES).length, 8);
+  const signature = { lobby: 'crackle', boss: 'piano', data: 'arp', schedule: 'wood', design: 'bell', video: 'boom', social: 'pluck', court: 'bassStreet' };
+  for (const [style, part] of Object.entries(signature)) {
+    assert.ok(levelOf(style, part) >= 0.8, `${style} 的 ${part}`);
+    const others = Object.keys(STYLES).filter((x) => x !== style && levelOf(x, part) > 0);
+    assert.ok(others.length <= 1, `${part} 是 ${style} 的特色（${others}）`);
+  }
+  for (const style of Object.keys(STYLES)) assert.ok(levelOf(style, 'lead') > 0 && (levelOf(style, 'bass') > 0 || levelOf(style, 'bassStreet') > 0), `${style} 保留旋律與低音，主題不中斷`);
+});
+
+test('混音：換區 1.5 秒線性交叉淡化；快速連續換區從當下中間值接著淡、不跳音量', () => {
+  const m = createMixer('lobby', 0);
+  assert.equal(m.level('crackle', 0), 1);
+  assert.equal(m.level('arp', 0), 0);
+  assert.equal(m.audible('arp', 0), false);
+  const changes = m.fadeTo('data', 10);
+  assert.equal(MUSIC.crossfade, 1.5);
+  assert.ok(changes.every((c) => c.t0 === 10 && (c.t1 === 11.5 || c.from === c.to)));
+  const arpData = levelOf('data', 'arp');
+  assert.ok(Math.abs(m.level('arp', 10.75) - arpData / 2) < 1e-9, '一半時間一半音量');
+  assert.ok(Math.abs(m.level('crackle', 10.75) - 0.5) < 1e-9);
+  assert.equal(m.level('arp', 11.5), arpData);
+  assert.equal(m.audible('crackle', 11), true, '淡出中還算有聲音');
+  assert.equal(m.audible('crackle', 12), false, '淡完就不排');
+  // 0.5 秒後又換到影片部
+  m.fadeTo('video', 11);
+  const arp = m.level('arp', 11);
+  assert.ok(Math.abs(arp - (arpData * 2) / 3) < 1e-9);
+  assert.ok(Math.abs(m.level('arp', 11.0001) - arp) < 0.001, '從當下的值接著淡，不跳');
+  assert.equal(m.level('arp', 12.5), 0);
+  assert.equal(m.level('boom', 12.5), levelOf('video', 'boom'));
+  // 快速來回 20 次：音量永遠在 0–1 之間、最後停在最後一個風格
+  let t = 20;
+  for (let i = 0; i < 20; i += 1) { m.fadeTo(i % 2 ? 'boss' : 'court', t); t += 0.1; for (const p of PART_NAMES) { const v = m.level(p, t); assert.ok(v >= 0 && v <= Math.max(levelOf('boss', p), levelOf('court', p), levelOf('video', p), levelOf('data', p), levelOf('lobby', p)) + 1e-9, p); } }
+  assert.equal(m.style, 'boss');
+  for (const p of PART_NAMES) assert.ok(Math.abs(m.level(p, t + 2) - levelOf('boss', p)) < 1e-9, p);
 });
 
 test('音樂排程器：只往前排 lookahead、停止後不再排、從目前小節繼續、不重複排同一個音', () => {
@@ -167,12 +266,19 @@ test('音樂排程器：只往前排 lookahead、停止後不再排、從目前�
   assert.ok(sch.running);
   const first = notes.length;
   assert.ok(first > 0 && notes.every((n) => n.when <= MUSIC.lookahead + 0.2), '只排 lookahead 內');
-  for (let i = 0; i < 200; i += 1) { time += 0.12; tick(); }
-  const whens = notes.map((n) => `${n.part}${n.midi}@${n.when.toFixed(3)}`);
+  for (let i = 0; i < 1150; i += 1) { time += 0.12; tick(); }
+  const whens = notes.map((n) => `${n.part}${n.midi ?? n.midis?.join('.') ?? ''}@${n.when.toFixed(3)}`);
   assert.equal(new Set(whens).size, whens.length, '沒有重複排程');
-  assert.ok(notes.some((n) => n.when > 10), '跨過一個循環');
+  assert.ok(notes.some((n) => n.when > loopSeconds() + 1), '跨過一個循環');
   const secondsPerBeat = 60 / MUSIC.bpm;
-  assert.ok(notes.every((n) => n.dur > 0 && n.dur <= 3.7 * secondsPerBeat + 1e-9));
+  assert.ok(notes.every((n) => n.dur > 0 && n.dur <= 4 * secondsPerBeat + 1e-9));
+  // 第二圈與第一圈完全相同（無縫循環）
+  const L = loopSeconds();
+  const key = (n, shift) => `${n.part}${n.midi ?? n.midis?.join('.') ?? ''}@${Math.round((n.when - shift) * 100)}`;
+  const loop1 = notes.filter((n) => n.when >= 1 && n.when < L + 0.07).map((n) => key(n, 0));
+  const loop2 = notes.filter((n) => n.when >= L + 1 && n.when < 2 * L + 0.07).map((n) => key(n, L));
+  assert.ok(loop1.length > 500, `一圈 ${loop1.length} 個事件`);
+  assert.deepEqual(loop2, loop1, '第二圈的音與第一圈相同');
   time += 0.4;
   sch.stop();
   assert.ok(!sch.running && tick === null);
@@ -280,4 +386,74 @@ test('引擎：status 依音效名稱計數（供驗收使用）', () => {
   a.unlock();
   a.play('door'); t += 500; a.play('door'); t += 100; a.play('button');
   assert.deepEqual(a.status.byName, { door: 2, button: 1 });
+});
+
+test('引擎 5B：換區把各聲部的音量排成 1.5 秒線性淡化；同風格不動；解鎖前換區直接套用', () => {
+  const Ctx = fakeContextClass();
+  const a = createAudio({ storage: null, AudioContextClass: Ctx, doc: fakeDoc(), setTimer: () => 1, clearTimer: () => {} });
+  a.setZone({ kind: 'room', id: 'boss' });
+  assert.equal(a.status.musicStyle, 'boss', '還沒解鎖也記住風格');
+  a.unlock();
+  const [ctx] = Ctx.log.created;
+  const piano = levelOf('boss', 'piano');
+  const arp = levelOf('data', 'arp');
+  assert.ok(Math.abs(a.mixLevels().piano - piano) < 0.001, '解鎖時直接是老闆室的音色');
+  ctx.currentTime = 5;
+  a.setZone({ kind: 'room', id: 'data' });
+  assert.equal(a.status.musicStyle, 'data');
+  // 由 mixLevels 驗證時間曲線（Web Audio 的自動化另外在瀏覽器實測）
+  ctx.currentTime = 5.75;
+  assert.ok(Math.abs(a.mixLevels().arp - arp / 2) < 0.01 && Math.abs(a.mixLevels().piano - piano / 2) < 0.01, '一半時間一半音量');
+  ctx.currentTime = 6.5;
+  assert.ok(Math.abs(a.mixLevels().arp - arp) < 0.001);
+  assert.equal(a.mixLevels().piano, 0);
+  const before = a.status.musicStyle;
+  a.setZone({ kind: 'corridor', id: 'corridor-north' });
+  a.setZone({ kind: 'lobby', id: 'lobby' });
+  assert.equal(a.status.musicStyle, 'lobby');
+  assert.notEqual(before, 'lobby');
+  assert.doesNotThrow(() => a.setZone(null));
+});
+
+test('引擎 5B：進門依房間 ID 播各自的短音；沒有房間 ID 播通用進門音；噪音聲部也有結束時間', () => {
+  const Ctx = fakeContextClass();
+  let t = 0;
+  const a = createAudio({ storage: null, AudioContextClass: Ctx, doc: fakeDoc(), now: () => t, setTimer: () => 1, clearTimer: () => {} });
+  a.unlock();
+  for (const id of ['boss', 'data', 'schedule', 'design', 'video', 'social', 'nowhere']) {
+    t += 1000;
+    assert.equal(a.play('door', { variant: id }), true, id);
+    assert.equal(a.status.lastSfx, DOOR_VARIANTS[id] ?? 'door');
+  }
+  assert.equal(a.status.byName.door, 7, '計數仍算在 door（節流也共用）');
+  t += 100;
+  assert.equal(a.play('door', { variant: 'data' }), false, '進門音 450ms 內不重複');
+  t += 1000;
+  assert.equal(a.play('bounce'), true);
+  const { sources } = Ctx.log;
+  assert.ok(sources.length >= 2, '落地音有噪音聲部');
+  for (const src of sources) assert.ok(src.started !== null && src.stopped > src.started, '每個噪音來源都有結束時間');
+});
+
+test('引擎 5B：揮手、不可達、停步回彈都會節流，不會連續觸發', () => {
+  const Ctx = fakeContextClass();
+  let t = 10000;
+  const a = createAudio({ storage: null, AudioContextClass: Ctx, doc: fakeDoc(), now: () => t, setTimer: () => 1, clearTimer: () => {} });
+  a.unlock();
+  const tries = (name, every, total) => { let n = 0; for (let i = 0; i < total; i += every) { if (a.play(name)) n += 1; t += every; } return n; };
+  assert.equal(tries('wave', 100, 3000), 2, '揮手 3 秒內最多 2 次');
+  assert.equal(tries('unreachable', 100, 2000), 3, '連點走不到：約每 0.9 秒一次');
+  assert.equal(tries('stopBounce', 50, 1000), 3, '停步回彈約每 0.4 秒最多一次');
+});
+
+test('偏好 5B：已經存過的使用者設定照舊（不會被新的預設 25% 蓋掉）；沒存過的才用新預設', () => {
+  const stored = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ version: 1, muted: false, sfx: 0.6, music: 0.4 }) });
+  assert.deepEqual(loadSettings(stored), { muted: false, sfx: 0.6, music: 0.4 });
+  const custom = memoryStorage({ [STORAGE_KEY]: JSON.stringify({ version: 1, muted: true, sfx: 0.15, music: 0.9 }) });
+  assert.deepEqual(loadSettings(custom), { muted: true, sfx: 0.15, music: 0.9 });
+  assert.deepEqual(loadSettings(memoryStorage()), { muted: false, sfx: 0.6, music: 0.25 });
+  const Ctx = fakeContextClass();
+  const a = createAudio({ storage: stored, AudioContextClass: Ctx, doc: fakeDoc(), setTimer: () => 1, clearTimer: () => {} });
+  assert.equal(a.settings.music, 0.4);
+  assert.equal(stored.map.get(STORAGE_KEY), JSON.stringify({ version: 1, muted: false, sfx: 0.6, music: 0.4 }), '只讀取不改寫');
 });
