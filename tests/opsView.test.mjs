@@ -111,7 +111,7 @@ test('門口卡片：綠燈但有未完成任務時，原因是「都在 7 天�
 test('進公司摘要：今天日期與紅黃綠部門數（由重到輕）', () => {
   const model = opsModel(demo(), TODAY);
   const summary = model.summary;
-  assert.equal(summary.title, '今日營運 1/2');
+  assert.equal(summary.title, '今日營運 1/2｜部門燈號');
   assert.deepEqual(summary.counts, { red: 2, yellow: 1, green: 2 });
   assert.deepEqual(summary.chips.map((chip) => [chip.level, chip.icon, chip.word, chip.count]), [
     ['red', '■', '久未更新', 2],

@@ -1202,6 +1202,11 @@ h1 {
   font-weight: 800;
 }
 
+/* 直式的 ✕ 比標題列高，右下角會伸進燈號那一列：燈號右邊留 2rem，窄手機（例如 375 寬）放不下就換行，不會被 ✕ 蓋住 */
+.ops-summary-body .ops-chips {
+  margin-right: 2rem;
+}
+
 .ops-summary-hint {
   color: #5d493d;
 }
@@ -1332,12 +1337,14 @@ h1 {
     padding: 0 0 0 0.75rem;
   }
 
+  /* 放得下就排成一列；窄的橫式手機（例如 667×375）放不下時燈號換到下一列，不會被 ✕ 蓋住或超出摘要框 */
   .ops-summary-body {
     display: flex;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.25rem 0.5rem;
     min-width: 0;
+    padding: 0.25rem 0;
   }
 
   .ops-summary-title {
@@ -1346,7 +1353,8 @@ h1 {
   }
 
   .ops-summary-body .ops-chips {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    margin-right: 0;
   }
 
   .ops-summary-hint {

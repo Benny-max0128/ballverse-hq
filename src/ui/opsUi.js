@@ -278,8 +278,9 @@ export function createOpsUi({ shell, hudRoot, touch, onOpen, onClose, onSummaryC
     /**
      * 讓門口卡片不蓋到球球：直式卡片在搖桿上方（球球下面），頂端不超過球球範圍的下緣；
      * 橫式卡片在左上角，寬度不超過球球範圍的左緣、下緣不超過搖桿。
-     * 放不下時依序：任務少列到剩一項（數量照實寫在「其餘 N 項」）→ 部門名稱縮成一行（過長以「…」結尾）、和燈號排同一行
-     * → 拿掉「其餘 N 項」→ 拿掉最後一項任務；部門、燈號、天數、原因一定留著（完整部門名稱在螢幕閱讀器標籤、白板與文字版）。
+     * 放不下時依序試，第一個放得下的就用：任務少列到剩一項（數量照實寫在「其餘 N 項」）→ 拿掉「其餘 N 項」（部門名稱完整優先）
+     * → 部門名稱縮成一行（過長以「…」結尾）、和燈號排同一行，並放回「其餘 N 項」→ 再拿掉「其餘 N 項」→ 拿掉最後一項任務；
+     * 部門、燈號、天數、原因一定留著（完整部門名稱在螢幕閱讀器標籤、3D 門牌、白板與文字版）。
      * @param {{ x1: number, y1: number, x2: number, y2: number } | null} avoid 球球可能出現的畫面範圍（client px）
      * @param {number | null} floor 卡片下緣不能超過的位置（搖桿上緣；沒有搖桿為 null）
      */
@@ -288,9 +289,7 @@ export function createOpsUi({ shell, hudRoot, touch, onOpen, onClose, onSummaryC
       door.style.maxHeight = '';
       door.style.width = '';
       door.classList.remove('is-compact');
-      let count = doorMax;
-      let more = true;
-      renderDoor(count, more);
+      renderDoor(doorMax, true);
       if (!avoid && floor === null) return;
       const r = door.getBoundingClientRect();
       if (matchMedia('(orientation: landscape)').matches) {
@@ -301,15 +300,17 @@ export function createOpsUi({ shell, hudRoot, touch, onOpen, onClose, onSummaryC
       } else if (avoid && r.top < avoid.y2 + FIT.gap && r.left < avoid.x2 && r.right > avoid.x1) {
         door.style.maxHeight = `${Math.max(FIT.minHeight, Math.floor(r.bottom - avoid.y2 - FIT.gap))}px`;
       }
-      while (door.scrollHeight > door.clientHeight + 1) {
-        if (count > 1) count -= 1;
-        else if (!door.classList.contains('is-compact')) {
-          door.classList.add('is-compact');
-          continue;
-        } else if (more && door.querySelector('.ops-door-more')) more = false;
-        else if (count > 0) count -= 1;
-        else break;
-        renderDoor(count, more);
+      const fits = () => door.scrollHeight <= door.clientHeight + 1;
+      if (fits()) return;
+      const one = Math.min(1, doorMax);
+      /** @type {[number, boolean, boolean][]} [任務數, 其餘 N 項, 名稱縮成一行] */
+      const steps = [];
+      for (let n = doorMax - 1; n >= 1; n -= 1) steps.push([n, true, false]);
+      steps.push([one, false, false], [one, true, true], [one, false, true], [0, false, true]);
+      for (const [n, withMore, compact] of steps) {
+        door.classList.toggle('is-compact', compact);
+        renderDoor(n, withMore);
+        if (fits()) return;
       }
     },
     hideDoor() {

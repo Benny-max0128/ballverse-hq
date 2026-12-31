@@ -77,7 +77,8 @@ export function summaryModel(signals) {
     date,
     counts: { ...signals.counts },
     chips,
-    title: `今日營運 ${date}`,
+    /** 數字是部門數（白板上的數字是任務數），所以標明「部門燈號」。 */
+    title: `今日營運 ${date}｜部門燈號`,
     /** 給螢幕閱讀器與文字版的一句話。 */
     text: `今日營運 ${date}（台灣）：部門燈號 ${chips.map((chip) => `${chip.icon} ${chip.word} ${chip.count}`).join('、')}`,
     hint: '走近部門門口看原因，老闆室看總覽白板',
