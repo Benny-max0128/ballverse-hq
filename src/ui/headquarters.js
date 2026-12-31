@@ -221,9 +221,7 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
       .filter((node) => node && !node.hidden)
       .map(rectOf);
     if (hud.touch) hudRects.push(rectOf(hud.joystick.base));
-    // 進公司摘要顯示時，房間名牌也要避開它（收起後名牌回到原位）
-    if (ops?.summaryVisible) hudRects.push(rectOf(ops.ui.summary));
-    labels.update({
+    const input = {
       anchors: scene.projectAnchors(),
       viewport: { width, height },
       avoidRects: npcs.screenRects(),
@@ -239,7 +237,14 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
       ],
       rooms: scene.roomPolygons(),
       modes: preferredLabelModes({ width, height }),
-    });
+    };
+    // 進公司摘要顯示時，房間名牌先試著避開它；小螢幕上避不開（名牌會蓋到主道具或彼此重疊）時，
+    // 名牌維持原本的位置，摘要暫時蓋在上面（約 5 秒，收起後一切照舊）
+    if (ops?.summaryVisible) {
+      const placed = labels.update({ ...input, protectedRects: [...input.protectedRects, rectOf(ops.ui.summary)] });
+      if (placed.ok) return;
+    }
+    labels.update(input);
   }
 
   let pending = 0;
