@@ -40,7 +40,7 @@ export function isCalendarDate(value) {
   return day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
-function isHttpsUrl(value) {
+export function isHttpsUrl(value) {
   if (/\s/.test(value)) return false;
   try {
     const url = new URL(value);

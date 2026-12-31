@@ -1,0 +1,392 @@
+{
+  "schemaVersion": 1,
+  "company": {
+    "name": "示範公司",
+    "owner": "示範老闆",
+    "mission": "示範目標",
+    "manager": "示範總管"
+  },
+  "departments": [
+    {
+      "id": "data",
+      "name": "示範部門 data",
+      "leader": "示範部門長",
+      "color": "#2563EB",
+      "job": "示範工作",
+      "where": [],
+      "tasks": [
+        {
+          "id": "data-task-001",
+          "title": "示範：15 天未更新（紅）",
+          "status": "todo",
+          "updated": "2026-12-18",
+          "where": ""
+        },
+        {
+          "id": "data-task-002",
+          "title": "示範：今天更新（綠）",
+          "status": "doing",
+          "updated": "2027-01-02",
+          "where": ""
+        },
+        {
+          "id": "data-task-003",
+          "title": "示範：已完成（忽略）",
+          "status": "done",
+          "updated": "2026-11-01",
+          "where": ""
+        }
+      ],
+      "canDo": [
+        "示範能力"
+      ],
+      "improve": [],
+      "quiz": [
+        {
+          "id": "data-quiz-001",
+          "q": "示範題目 data 1",
+          "options": [
+            "選項一",
+            "選項二",
+            "選項三"
+          ],
+          "answer": 1
+        },
+        {
+          "id": "data-quiz-002",
+          "q": "示範題目 data 2",
+          "options": [
+            "選項一",
+            "選項二",
+            "選項三"
+          ],
+          "answer": 2
+        },
+        {
+          "id": "data-quiz-003",
+          "q": "示範題目 data 3",
+          "options": [
+            "選項一",
+            "選項二",
+            "選項三"
+          ],
+          "answer": 0
+        }
+      ]
+    },
+    {
+      "id": "schedule",
+      "name": "示範部門 schedule",
+      "leader": "示範部門長",
+      "color": "#2563EB",
+      "job": "示範工作",
+      "where": [],
+      "tasks": [
+        {
+          "id": "schedule-task-001",
+          "title": "示範：14 天未更新（黃）",
+          "status": "todo",
+          "updated": "2026-12-19",
+          "where": ""
+        },
+        {
+          "id": "schedule-task-002",
+          "title": "示範：7 天未更新（綠）",
+          "status": "todo",
+          "updated": "2026-12-26",
+          "where": ""
+        },
+        {
+          "id": "schedule-task-003",
+          "title": "示範：8 天未更新（黃）",
+          "status": "doing",
+          "updated": "2026-12-25",
+          "where": ""
+        }
+      ],
+      "canDo": [
+        "示範能力"
+      ],
+      "improve": [],
+      "quiz": [
+        {
+          "id": "schedule-quiz-001",
+          "q": "示範題目 schedule 1",
+          "options": [
+            "選項一",
+            "選項二",
+            "選項三"
+          ],
+          "answer": 2
+        },
+        {
+          "id": "schedule-quiz-002",
+          "q": "示範題目 schedule 2",
+          "options": [
+            "選項一",
+            "選項二",
+            "選項三"
+          ],
+          "answer": 0
+        },
+        {
+          "id": "schedule-quiz-003",
+          "q": "示範題目 schedule 3",
+          "options": [
+            "選項一",
+            "選項二",
+            "選項三"
+          ],
+          "answer": 1
+        }
+      ]
+    },
+    {
+      "id": "design",
+      "name": "示範部門 design",
+      "leader": "示範部門長",
+      "color": "#2563EB",
+      "job": "示範工作",
+      "where": [],
+      "tasks": [],
+      "canDo": [
+        "示範能力"
+      ],
+      "improve": [],
+      "quiz": [
+        {
+          "id": "design-quiz-001",
+          "q": "示範題目 design 1",
+          "options": [
+            "選項一",
+            "選項二",
+            "選項三"
+          ],
+          "answer": 0
+        },
+        {
+          "id": "design-quiz-002",
+          "q": "示範題目 design 2",
+          "options": [
+            "選項一",
+            "選項二",
+            "選項三"
+          ],
+          "answer": 1
+        },
+        {
+          "id": "design-quiz-003",
+          "q": "示範題目 design 3",
+          "options": [
+            "選項一",
+            "選項二",
+            "選項三"
+          ],
+          "answer": 2
+        }
+      ]
+    },
+    {
+      "id": "video",
+      "name": "示範部門 video",
+      "leader": "示範部門長",
+      "color": "#2563EB",
+      "job": "示範工作",
+      "where": [],
+      "tasks": [
+        {
+          "id": "video-task-001",
+          "title": "示範：只有已完成（忽略）",
+          "status": "done",
+          "updated": "2026-10-01",
+          "where": ""
+        }
+      ],
+      "canDo": [
+        "示範能力"
+      ],
+      "improve": [],
+      "quiz": [
+        {
+          "id": "video-quiz-001",
+          "q": "示範題目 video 1",
+          "options": [
+            "選項一",
+            "選項二",
+            "選項三"
+          ],
+          "answer": 1
+        },
+        {
+          "id": "video-quiz-002",
+          "q": "示範題目 video 2",
+          "options": [
+            "選項一",
+            "選項二",
+            "選項三"
+          ],
+          "answer": 2
+        },
+        {
+          "id": "video-quiz-003",
+          "q": "示範題目 video 3",
+          "options": [
+            "選項一",
+            "選項二",
+            "選項三"
+          ],
+          "answer": 0
+        }
+      ]
+    },
+    {
+      "id": "social",
+      "name": "示範部門 social",
+      "leader": "示範部門長",
+      "color": "#2563EB",
+      "job": "示範工作",
+      "where": [],
+      "tasks": [
+        {
+          "id": "social-task-001",
+          "title": "示範：15 天未更新（紅）",
+          "status": "todo",
+          "updated": "2026-12-18",
+          "where": ""
+        },
+        {
+          "id": "social-task-002",
+          "title": "示範：23 天未更新（紅）",
+          "status": "doing",
+          "updated": "2026-12-10",
+          "where": ""
+        }
+      ],
+      "canDo": [
+        "示範能力"
+      ],
+      "improve": [],
+      "quiz": [
+        {
+          "id": "social-quiz-001",
+          "q": "示範題目 social 1",
+          "options": [
+            "選項一",
+            "選項二",
+            "選項三"
+          ],
+          "answer": 2
+        },
+        {
+          "id": "social-quiz-002",
+          "q": "示範題目 social 2",
+          "options": [
+            "選項一",
+            "選項二",
+            "選項三"
+          ],
+          "answer": 0
+        },
+        {
+          "id": "social-quiz-003",
+          "q": "示範題目 social 3",
+          "options": [
+            "選項一",
+            "選項二",
+            "選項三"
+          ],
+          "answer": 1
+        }
+      ]
+    }
+  ],
+  "gameDays": [
+    "2027-01-02"
+  ],
+  "games": [
+    {
+      "id": "game-a",
+      "date": "2027-01-01",
+      "time": "16:00",
+      "homeTeam": "示範隊 A1",
+      "awayTeam": "示範隊 A2",
+      "homeScore": 58,
+      "awayScore": 61,
+      "quarter": 4,
+      "status": "finished",
+      "liveUrl": ""
+    },
+    {
+      "id": "game-b",
+      "date": "2027-01-02",
+      "time": "14:30",
+      "homeTeam": "示範隊 B1",
+      "awayTeam": "示範隊 B2",
+      "homeScore": 0,
+      "awayScore": 0,
+      "quarter": 0,
+      "status": "scheduled",
+      "liveUrl": "https://example.com/demo/b"
+    },
+    {
+      "id": "game-c",
+      "date": "2027-01-02",
+      "time": "12:10",
+      "homeTeam": "示範隊 C1",
+      "awayTeam": "示範隊 C2",
+      "homeScore": 10,
+      "awayScore": 8,
+      "quarter": 1,
+      "status": "live",
+      "liveUrl": ""
+    },
+    {
+      "id": "game-d",
+      "date": "2027-01-02",
+      "time": "10:00",
+      "homeTeam": "示範隊 D1",
+      "awayTeam": "示範隊 D2",
+      "homeScore": 0,
+      "awayScore": 0,
+      "quarter": 0,
+      "status": "scheduled",
+      "liveUrl": ""
+    },
+    {
+      "id": "game-e",
+      "date": "2027-01-02",
+      "time": "12:10",
+      "homeTeam": "示範隊 E1",
+      "awayTeam": "示範隊 E2",
+      "homeScore": 30,
+      "awayScore": 27,
+      "quarter": 2,
+      "status": "live",
+      "liveUrl": "https://example.com/demo/e"
+    },
+    {
+      "id": "game-f",
+      "date": "2026-12-31",
+      "time": "18:00",
+      "homeTeam": "示範隊 F1",
+      "awayTeam": "示範隊 F2",
+      "homeScore": 70,
+      "awayScore": 68,
+      "quarter": 5,
+      "status": "finished",
+      "liveUrl": ""
+    },
+    {
+      "id": "game-g",
+      "date": "2027-01-03",
+      "time": "09:00",
+      "homeTeam": "示範隊 G1",
+      "awayTeam": "示範隊 G2",
+      "homeScore": 0,
+      "awayScore": 0,
+      "quarter": 0,
+      "status": "scheduled",
+      "liveUrl": ""
+    }
+  ]
+}
