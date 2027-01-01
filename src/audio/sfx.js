@@ -97,7 +97,7 @@ export const SFX = {
     { type: 'triangle', f0: 233.08, t: 0, d: 0.13, g: 0.17, a: 0.01 },
     { type: 'sine', f0: 196, t: 0.12, d: 0.2, g: 0.17, a: 0.01 },
   ],
-  // ---- 第 6 階段預留（本階段只有聲音配方，沒有任何觸發，也沒有小考功能）----
+  // ---- 第 6 階段的記憶小考（src/ui/quizUi.js）：抽題、答對、答錯（配方沿用第 5 階段，沒有改）----
   gacha: [
     { type: 'triangle', f0: 300, f1: 900, t: 0, d: 0.12, g: 0.2 },
     { type: 'triangle', f0: 400, f1: 1000, t: 0.1, d: 0.12, g: 0.2 },
@@ -133,7 +133,7 @@ export function doorRecipe(roomId) {
   return Object.hasOwn(DOOR_VARIANTS, roomId ?? '') ? DOOR_VARIANTS[roomId] : 'door';
 }
 
-/** 第 6 階段會用到、目前保留介面的音效。 */
+/** 記憶小考用的音效（第 5 階段先做好配方，第 6 階段開始觸發）。 */
 export const RESERVED_SFX = ['gacha', 'correct', 'wrong'];
 
 /** 對外可以播的音效名稱（不含 tick2／tick3 與各房間進門音的內部變體）。 */

@@ -1,7 +1,9 @@
 // 第 6B 階段的 3D 牌子：五部門門口燈號牌、老闆室白板的總覽、老闆桌上的「今日一件事」立牌。
 // 全部畫在同一張 Canvas 貼圖（圖集）上，跟著靜態場景一起合併成一次繪製；只在資料或台灣日期改變時重畫，不每格產生物件。
+// 第 6C 階段：白板上方的比賽日橫幅用同一張圖集，但要能開關，所以是獨立的網格（不是比賽日時不顯示、不繪製）。
 // 牌子上只放圖形、短字與天數；完整內容一律用 DOM 卡片與面板顯示（手機上 3D 小字不易讀）。
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DOOR_SIGNS, getDoorSignPlacement, getPlacedItems } from './layout.js';
 import { box } from './kit.js';
 import { FONT } from './textures.js';
@@ -16,7 +18,10 @@ export const REGIONS = {
   design: { x: 528, y: 91, w: 240, h: 75 },
   video: { x: 784, y: 91, w: 240, h: 75 },
   social: { x: 528, y: 182, w: 240, h: 75 },
+  gameday: { x: 0, y: 360, w: 512, h: 96 },
 };
+/** 圖集底色（外框顏色）的一小塊：橫幅的側面與支架用。 */
+const FRAME_CELL = { x: 300, y: 480, w: 8, h: 8 };
 const DOOR_RATIO = 3.2;
 const FRAME = '#4a2c1d';
 
@@ -28,16 +33,32 @@ export const SIGNAL_COLORS = {
 };
 const INK = '#2f2019';
 
-/** 把平面的 UV 對到圖集上的區塊。 */
-function regionPlane(width, height, region) {
-  const geometry = new THREE.PlaneGeometry(width, height);
+/** 把第 from 到 to 個頂點的 UV 對到圖集上的區塊。 */
+function mapUv(geometry, region, from = 0, to = geometry.attributes.uv.count) {
   const uv = geometry.attributes.uv;
-  for (let i = 0; i < uv.count; i += 1) {
+  for (let i = from; i < to; i += 1) {
     const u = uv.getX(i);
     const v = uv.getY(i);
     uv.setXY(i, (region.x + u * region.w) / ATLAS.width, 1 - (region.y + (1 - v) * region.h) / ATLAS.height);
   }
   return geometry;
+}
+
+/** 把平面的 UV 對到圖集上的區塊。 */
+const regionPlane = (width, height, region) => mapUv(new THREE.PlaneGeometry(width, height), region);
+
+/** 比賽日橫幅：正面（+z）是圖集上的牌面，側面與兩支短支架用外框顏色；合成一個幾何，一次繪製。 */
+function bannerGeometry(width, height) {
+  const panel = new THREE.BoxGeometry(width, height, 0.06);
+  const front = 16; // BoxGeometry 的第 5 面（+z）是第 16–19 個頂點
+  mapUv(panel, FRAME_CELL, 0, front);
+  mapUv(panel, REGIONS.gameday, front, front + 4);
+  mapUv(panel, FRAME_CELL, front + 4);
+  const legs = [-width / 3, width / 3].map((x) =>
+    mapUv(new THREE.BoxGeometry(0.06, 0.1, 0.05).translate(x, -height / 2 - 0.05, 0), FRAME_CELL));
+  const merged = mergeGeometries([panel, ...legs], false);
+  for (const part of [panel, ...legs]) part.dispose();
+  return merged;
 }
 
 function face(group, material, width, height, region, { x, y, z, rotY = 0 }) {
@@ -161,6 +182,43 @@ function drawStand(ctx, r, today1) {
   ctx.fillText(today1.word, left + 46, r.y + 100);
 }
 
+/** 比賽日橫幅：籃球圖形＋文字。 */
+function drawBanner(ctx, r, text) {
+  ctx.fillStyle = FRAME;
+  ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.fillStyle = '#ffb454';
+  roundRect(ctx, r.x + 6, r.y + 6, r.w - 12, r.h - 12, 12);
+  ctx.fill();
+  const cx = r.x + 62;
+  const cy = r.y + r.h / 2;
+  const radius = 30;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = '#e2661b';
+  ctx.fill();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  ctx.clip();
+  ctx.beginPath();
+  ctx.moveTo(cx - radius, cy);
+  ctx.lineTo(cx + radius, cy);
+  ctx.moveTo(cx, cy - radius);
+  ctx.lineTo(cx, cy + radius);
+  ctx.moveTo(cx - radius * 0.35, cy - radius);
+  ctx.quadraticCurveTo(cx - radius * 1.1, cy, cx - radius * 0.35, cy + radius);
+  ctx.moveTo(cx + radius * 0.35, cy - radius);
+  ctx.quadraticCurveTo(cx + radius * 1.1, cy, cx + radius * 0.35, cy + radius);
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = INK;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  fit(ctx, text, r.w - 150, 66);
+  ctx.fillText(text, r.x + 112 + (r.w - 134) / 2, cy + 3);
+}
+
 /**
  * 建立牌子（靜態外框＋共用一張圖集的牌面）。牌面要在場景合併前加進去，合併後仍用同一張貼圖，重畫時直接更新。
  */
@@ -226,9 +284,27 @@ export function createOpsBoards() {
     face(group, material, w, h, REGIONS.stand, { x: x + nx * 0.008, y: top + 0.05 + h / 2, z: z + nz * 0.008, rotY });
   }
 
+  // 比賽日橫幅：立在白板上緣，面向東（和白板同一面）；不合併進靜態場景，才能開關
+  const bannerWidth = 2.4;
+  const bannerHeight = bannerWidth * (REGIONS.gameday.h / REGIONS.gameday.w);
+  const banner = new THREE.Mesh(bannerGeometry(bannerWidth, bannerHeight), material);
+  {
+    const item = placed.get('boss-whiteboard');
+    const [x1, z1, x2, z2] = item.worldRect;
+    const top = (item.h ?? 2) - 0.15; // 白板外框上緣（props/rooms.js：外框底 h-1.25、高 1.1）
+    banner.name = 'game-day-banner';
+    banner.position.set((x1 + x2) / 2, top + 0.1 + bannerHeight / 2, (z1 + z2) / 2);
+    banner.rotation.y = Math.PI / 2;
+    banner.castShadow = false;
+    banner.receiveShadow = false;
+    banner.visible = false;
+  }
+
   let drawn = 0;
   return {
     group,
+    /** 比賽日橫幅（獨立網格，比賽日才顯示）。 */
+    banner,
     texture,
     canvas,
     get draws() {
@@ -242,10 +318,14 @@ export function createOpsBoards() {
       drawBoard(ctx, REGIONS.board, model?.board ?? null);
       drawStand(ctx, REGIONS.stand, model?.today1 ?? null);
       for (const id of Object.keys(DOOR_SIGNS)) drawDoor(ctx, REGIONS[id], model?.doors.get(id) ?? null);
+      const gameDay = Boolean(model?.gameDay?.on);
+      if (gameDay) drawBanner(ctx, REGIONS.gameday, model.gameDay.text);
+      banner.visible = gameDay;
       texture.needsUpdate = true;
       drawn += 1;
     },
     dispose() {
+      banner.geometry.dispose();
       texture.dispose();
       material.dispose();
     },

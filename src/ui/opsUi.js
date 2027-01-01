@@ -1,4 +1,5 @@
 // 第 6B 階段的營運介面（DOM）：進公司摘要、部門門口卡片、老闆室道具按鈕、總覽白板與今日一件事面板。
+// 第 6C 階段：記憶小考（quizUi.js）與比分大螢幕（scoreUi.js）用同一個面板外殼（焦點、捲動、關閉、safe area 都一樣）。
 // 文字一律用 textContent 寫入，不解析 HTML；內容全部由 data/opsView.js 從 company.json 整理而來。
 // 摘要與門口卡片只顯示資訊（不接收點擊、不搶焦點）；摘要只有 ✕ 可以點。
 
@@ -12,6 +13,8 @@ function el(tag, className, text) {
 export const OPS_TEXT = {
   board: { button: '看白板', label: '看總覽白板', title: '總覽白板' },
   today: { button: '今日一件事', label: '看今日一件事', title: '今日一件事' },
+  quiz: { button: '抽一題', label: '扭蛋機：抽一題記憶小考' },
+  score: { button: '看比分', label: '看比分大螢幕' },
   hint: (button) => `按空白鍵或點「${button}」`,
   close: '關閉',
   closePanel: '關閉面板',
@@ -21,6 +24,22 @@ export const OPS_TEXT = {
   rest: (count) => `其餘 ${count} 項未完成任務在老闆室白板`,
   restAll: (count) => `${count} 項未完成任務列在老闆室白板`,
 };
+
+/** 按住 Enter 不放時瀏覽器會一直觸發按鈕：只算第一下（不會連續作答，也不會關了又開）。 */
+export function ignoreHeldEnter(node) {
+  node.addEventListener('keydown', (event) => {
+    if (event.repeat && event.key === 'Enter' && event.target instanceof Element && event.target.closest('button, a')) event.preventDefault();
+  });
+}
+
+/** 比賽日提示（白板面板與文字版共用的樣子）：小籃球＋文字。 */
+export function gameDayNote(gameDay, className) {
+  const note = el('p', className);
+  const ball = el('span', 'ops-ball');
+  ball.setAttribute('aria-hidden', 'true');
+  note.append(ball, el('b', '', gameDay.text), `（${gameDay.date}）`);
+  return note;
+}
 
 /**
  * 門口卡片讓開球球時：卡片和球球之間至少留多少（CSS px）、最窄與最矮到多少（再小就不縮，寧可少列任務）。
@@ -104,9 +123,11 @@ function taskRow(row) {
 
 /**
  * @param {{ shell: HTMLElement, hudRoot: HTMLElement, touch: boolean,
- *   onOpen: (kind: 'board' | 'today') => void, onClose: () => void, onSummaryClose: () => void }} options
+ *   onOpen: (kind: 'board' | 'today' | 'quiz' | 'score') => void, onClose: () => void, onSummaryClose: () => void,
+ *   panels?: Record<string, { content: HTMLElement, actions?: HTMLElement[], closeText?: string }> }} options
+ *   panels：自己管理內容的面板（小考、比分）；標題用 setHeader 設定，白板與今日一件事由這裡畫
  */
-export function createOpsUi({ shell, hudRoot, touch, onOpen, onClose, onSummaryClose }) {
+export function createOpsUi({ shell, hudRoot, touch, onOpen, onClose, onSummaryClose, panels = {} }) {
   // ---------- 進公司摘要 ----------
   const summary = el('section', 'ops-summary');
   summary.hidden = true;
@@ -260,6 +281,7 @@ export function createOpsUi({ shell, hudRoot, touch, onOpen, onClose, onSummaryC
   const button = el('button', 'hud-button ops-button');
   button.type = 'button';
   prompt.append(hint, button);
+  ignoreHeldEnter(button);
   let promptKind = null;
   button.addEventListener('click', () => {
     if (promptKind) onOpen(promptKind);
@@ -290,12 +312,14 @@ export function createOpsUi({ shell, hudRoot, touch, onOpen, onClose, onSummaryC
   dialog.append(header, body, footer);
   close.addEventListener('click', () => onClose());
   primary.addEventListener('click', () => onClose());
+  ignoreHeldEnter(dialog);
   // 鍵盤捲動內容：焦點在面板本身（剛打開時）或內容上，方向鍵、PageUp／PageDown、空白鍵、Home／End 直接捲動內容。
   // 瀏覽器原生的鍵盤捲動只捲焦點所在的元素，剛打開時捲不到內容；原生的平滑捲動在部分環境也會沒有反應。
-  // 焦點在 ✕、關閉按鈕上時不處理，空白鍵照常按下按鈕。
+  // 焦點在 ✕、關閉按鈕上時不處理，空白鍵照常按下按鈕；內容裡的按鈕（小考選項、切換場次）也一樣保留空白鍵。
   dialog.addEventListener('keydown', (event) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.target !== dialog && !(event.target instanceof Node && body.contains(event.target))) return;
+    if (event.code === 'Space' && event.target instanceof Element && event.target.closest('button')) return;
     const page = Math.max(KEY_SCROLL.line, body.clientHeight - KEY_SCROLL.line);
     const steps = {
       ArrowDown: KEY_SCROLL.line,
@@ -321,7 +345,7 @@ export function createOpsUi({ shell, hudRoot, touch, onOpen, onClose, onSummaryC
     title.textContent = OPS_TEXT.board.title;
     subtitle.textContent = `${board.date}（台灣）｜未完成 ${board.total} 項`;
     const counts = LEVEL_WORDS.map(([level, icon, word]) => ({ level, icon, word, count: board.counts[level] }));
-    const nodes = [chips(counts)];
+    const nodes = model.gameDay.on ? [gameDayNote(model.gameDay, 'ops-gameday'), chips(counts)] : [chips(counts)];
     if (board.empty) nodes.push(el('p', 'ops-empty', OPS_TEXT.boardEmpty));
     else {
       nodes.push(el('p', 'ops-note', board.sortNote));
@@ -354,6 +378,15 @@ export function createOpsUi({ shell, hudRoot, touch, onOpen, onClose, onSummaryC
   function renderDialog(model) {
     if (dialogKind === 'board') renderBoard(model);
     else if (dialogKind === 'today') renderToday(model);
+  }
+
+  /** 換上這種面板的內容與下方按鈕。 */
+  function mountDialog(model) {
+    const panel = panels[dialogKind];
+    primary.textContent = panel?.closeText ?? OPS_TEXT.close;
+    footer.replaceChildren(...(panel?.actions ?? []), primary);
+    if (panel) body.replaceChildren(panel.content);
+    else renderDialog(model);
   }
 
   return {
@@ -469,12 +502,17 @@ export function createOpsUi({ shell, hudRoot, touch, onOpen, onClose, onSummaryC
     openDialog(kind, model) {
       dialogKind = kind;
       dialog.dataset.kind = kind;
-      renderDialog(model);
+      mountDialog(model);
       dialog.hidden = false;
       body.scrollTop = 0;
       dialog.focus({ preventScroll: true });
     },
-    /** 面板開著時資料或日期改變：重畫內容。 */
+    /** 小考與比分面板的標題（白板與今日一件事的標題由這裡自己寫）；沒有副標題時不佔位置。 */
+    setHeader(text, sub = '') {
+      title.textContent = text;
+      subtitle.textContent = sub;
+    },
+    /** 面板開著時資料或日期改變：重畫內容（小考與比分由各自的狀態更新，不在這裡重畫）。 */
     updateDialog(model) {
       if (dialogKind) renderDialog(model);
     },

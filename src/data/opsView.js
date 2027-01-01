@@ -1,6 +1,7 @@
-// 第 6B 階段：營運畫面用的文字模型（純邏輯）。
+// 第 6B 階段：營運畫面用的文字模型（純邏輯）；第 6C 階段加入比賽日提示。
 // 燈號、白板排序與今日一件事的規則都在 ops.js（6A）；這裡只把結果整理成畫面、文字版與 3D 牌子要顯示的內容。
 // 全部來自 company.json，不寫死任何公司內容；不修改傳入的資料。
+import { isGameDay } from './games.js';
 import { SIGNALS, THRESHOLDS, boardRows, companySignals, daysText, todayOne } from './ops.js';
 import { TASK_GROUPS, taipeiToday } from './taskView.js';
 
@@ -125,9 +126,21 @@ export function todayModel(data, today) {
   };
 }
 
+/** 比賽日的提示文字（白板、文字版與 3D 橫幅共用）。 */
+export const GAME_DAY_TEXT = '今天有比賽';
+
+/**
+ * 比賽日：台灣今天在 gameDays 裡才有提示（球場亮燈、白板與文字版各一行）。
+ * 不在裡面時只是沒有提示，不寫「今天沒有比賽」——gameDays 還沒填也是空的，不能當成確定沒有比賽。
+ */
+export function gameDayModel(data, today) {
+  const on = isGameDay(data, today);
+  return { on, today, date: shortDate(today), text: on ? GAME_DAY_TEXT : '' };
+}
+
 /**
  * 一次算好全部營運畫面要用的內容（同一天、同一份資料結果固定）。
- * @returns {{ today: string, signals: object, summary: object, doors: Map<string, object>, board: object, today1: object }}
+ * @returns {{ today: string, signals: object, summary: object, doors: Map<string, object>, board: object, today1: object, gameDay: object }}
  */
 export function opsModel(data, today) {
   const signals = companySignals(data, today);
@@ -138,16 +151,21 @@ export function opsModel(data, today) {
     doors: new Map(signals.departments.map((signal) => [signal.deptId, doorModel(signal)])),
     board: boardModel(data, today),
     today1: todayModel(data, today),
+    gameDay: gameDayModel(data, today),
   };
 }
 
 const taipeiClock = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
 
-/** 距離台灣下一個日曆日（午夜）還有幾毫秒；用時區資料計算，不寫死時差。 */
-export function msUntilNextTaipeiDay(now = new Date()) {
+/** 台灣今天從午夜起已經過了幾毫秒；用時區資料計算，不寫死時差。 */
+export function msIntoTaipeiDay(now = new Date()) {
   const parts = Object.fromEntries(taipeiClock.formatToParts(now).map((part) => [part.type, Number(part.value)]));
-  const elapsed = ((parts.hour * 60 + parts.minute) * 60 + parts.second) * 1000 + (now.getTime() % 1000 + 1000) % 1000;
-  return Math.max(0, 86400000 - elapsed);
+  return ((parts.hour * 60 + parts.minute) * 60 + parts.second) * 1000 + (now.getTime() % 1000 + 1000) % 1000;
+}
+
+/** 距離台灣下一個日曆日（午夜）還有幾毫秒。 */
+export function msUntilNextTaipeiDay(now = new Date()) {
+  return Math.max(0, 86400000 - msIntoTaipeiDay(now));
 }
 
 /**

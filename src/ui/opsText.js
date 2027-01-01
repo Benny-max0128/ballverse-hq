@@ -1,6 +1,7 @@
 // 第 6B 階段：文字版的「今日營運」：部門燈號與原因、今日一件事、總覽白板（和 3D 畫面同一份內容）。
+// 第 6C 階段：今天是比賽日時，最上面多一行「今天有比賽」。
 // 3D 無法使用時也會顯示；台灣跨日、回到前景、開啟文字版時由呼叫端重畫。文字一律用 textContent。
-import { badge } from './opsUi.js';
+import { badge, gameDayNote } from './opsUi.js';
 
 function el(tag, className, ...children) {
   const node = document.createElement(tag);
@@ -69,6 +70,7 @@ export function createOpsText() {
 
       root.replaceChildren(
         title,
+        ...(model.gameDay.on ? [gameDayNote(model.gameDay, 'ops-gameday')] : []),
         el('p', 'ops-text-summary', summary.text.replace(/^今日營運 [^：]+：/, '')),
         el('h3', '', '部門燈號'),
         departments,

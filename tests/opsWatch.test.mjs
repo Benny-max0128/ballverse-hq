@@ -1,5 +1,6 @@
 // 第 6B 階段：門口與老闆室道具的觸發範圍（看得到門洞、不隔牆、不在別的房間觸發、和 NPC 聊天範圍錯開），
 // 3D 牌子的位置（在牆頂、不擋門洞與房間招牌、走不進去）與共用一張圖集。
+// 第 6C 階段：扭蛋機與數據部大螢幕的範圍用同一套條件檢查（每個道具在自己的房間）。
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { installFakeDom } from './helpers/fakeDom.mjs';
@@ -124,21 +125,25 @@ test('和 NPC 聊天範圍錯開：門口與道具範圍內任何站得到的位
   assert.ok(minProp > PROXIMITY.exit, `道具最近 ${minProp.toFixed(2)} m（離開範圍也算）`);
 });
 
-test('老闆室道具：在老闆室裡、站得到、就在道具旁邊；兩個範圍不重疊', () => {
+test('道具：在道具自己的房間裡、站得到、就在道具旁邊；任兩個範圍不重疊', () => {
   const placed = new Map(getPlacedItems().map((item) => [item.id, item]));
   const areas = propAreas();
   assert.deepEqual(areas.map((area) => area.id), OPS_PROPS.map((prop) => prop.id));
-  const room = getRoom(BOSS_ROOM_ID);
+  assert.deepEqual(areas.map((area) => [area.id, area.roomId]), [
+    ['board', BOSS_ROOM_ID], ['today', BOSS_ROOM_ID], ['quiz', BOSS_ROOM_ID], ['score', 'data'],
+  ]);
   for (const area of areas) {
+    const room = getRoom(area.roomId);
+    assert.equal(placed.get(area.itemId).roomId, area.roomId, `${area.id} 的道具在同一間房`);
     const [x1, z1, x2, z2] = area.enter;
-    assert.ok(x1 >= room.x && z1 >= room.z && x2 <= room.x + room.w && z2 <= room.z + room.d, `${area.id} 在老闆室內`);
+    assert.ok(x1 >= room.x && z1 >= room.z && x2 <= room.x + room.w && z2 <= room.z + room.d, `${area.id} 在 ${area.roomId} 內`);
     let count = 0;
     let closest = Infinity;
     const [px1, pz1, px2, pz2] = placed.get(area.itemId).worldRect;
     for (const [x, z] of grid(area.enter, 0.1)) {
       if (!reachable(x, z)) continue;
       count += 1;
-      assert.equal(zones.zoneAt(x, z).id, BOSS_ROOM_ID);
+      assert.equal(zones.zoneAt(x, z).id, area.roomId);
       const dx = Math.max(px1 - x, 0, x - px2);
       const dz = Math.max(pz1 - z, 0, z - pz2);
       closest = Math.min(closest, Math.hypot(dx, dz));
@@ -146,8 +151,34 @@ test('老闆室道具：在老闆室裡、站得到、就在道具旁邊；兩�
     assert.ok(count > 40, `${area.id} 站得到的位置 ${count}`);
     assert.ok(closest < 0.6, `${area.id} 可以走到道具旁 ${closest.toFixed(2)} m`);
   }
-  const [a, b] = areas;
-  assert.ok(a.exit[2] < b.exit[0] || b.exit[2] < a.exit[0] || a.exit[3] < b.exit[1] || b.exit[3] < a.exit[1]);
+  for (const [i, a] of areas.entries()) {
+    for (const b of areas.slice(i + 1)) {
+      assert.ok(a.exit[2] < b.exit[0] || b.exit[2] < a.exit[0] || a.exit[3] < b.exit[1] || b.exit[3] < a.exit[1], `${a.id} 與 ${b.id} 不重疊`);
+    }
+  }
+});
+
+test('道具按鈕和部門門口卡片的範圍不重疊（同一個位置不會兩個都出現）', () => {
+  for (const prop of propAreas()) {
+    for (const door of doorAreas(DEPTS)) {
+      const a = prop.exit;
+      const b = door.exit;
+      assert.ok(a[2] < b[0] || b[2] < a[0] || a[3] < b[1] || b[3] < a[1], `${prop.id} 與 ${door.id}`);
+    }
+  }
+});
+
+test('大螢幕與扭蛋機：從門口走得到（同一塊可走區域），大螢幕在轉播桌兩側都能打開', () => {
+  const home = world.nav.componentAt(18.5, 23.6);
+  const spots = { quiz: [[19.2, 20], [20.5, 18.95]], score: [[3, 1], [5, 4.6]] };
+  const areas = new Map(propAreas().map((area) => [area.id, area]));
+  for (const [id, list] of Object.entries(spots)) {
+    for (const [x, z] of list) {
+      assert.ok(insideRect(areas.get(id).enter, x, z), `${id} (${x}, ${z}) 在範圍內`);
+      assert.ok(reachable(x, z), `${id} (${x}, ${z}) 站得到`);
+      assert.equal(world.nav.componentAt(x, z), home, `${id} (${x}, ${z}) 走得到`);
+    }
+  }
 });
 
 test('門口：放慢才出現（快速走過不閃），離開緩衝範圍才收起；總覽或切換中一律不顯示', () => {

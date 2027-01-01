@@ -9,13 +9,14 @@ const back = (d) => -d / 2;
 
 // ---------- 數據部 ----------
 
-export function scoreboard(g, { w, d }) {
+/** 比分大螢幕：畫面是 scoreWall.js 的貼圖（內容來自 company.json 的 games，標示「手動更新／非即時」）。 */
+export function scoreboard(g, { w, d }, ctx) {
   const sw = w - 0.6;
   const sh = sw / 2.67;
   const y = 0.62;
   const z = back(d) + 0.06;
   soft(g, sw + 0.24, sh + 0.24, 0.12, '#1b2330', 0, y - 0.12, z, 0.04);
-  plane(g, sw, sh, textured(T.scoreboardTexture()), 0, y + sh / 2, z + 0.065);
+  plane(g, sw, sh, textured(ctx.scoreboard ?? null), 0, y + sh / 2, z + 0.065);
   for (const x of [-sw / 2 - 0.32, sw / 2 + 0.32]) {
     soft(g, 0.26, 0.6, 0.18, '#1b2330', x, y + sh / 2 - 0.3, z + 0.02, 0.04);
     cyl(g, 0.07, 0.07, 0.02, '#475569', x, y + sh / 2, z + 0.12, 8).rotation.x = Math.PI / 2;

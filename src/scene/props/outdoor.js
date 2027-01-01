@@ -33,7 +33,7 @@ export function hoop(g) {
   g.add(net);
 }
 
-/** 場邊路燈：第 6 階段比賽日才會亮，目前是關燈狀態。 */
+/** 場邊路燈（關燈的樣子）；比賽日的發光燈面與光暈在 scene/gameDay.js，位置和這裡的燈頭一致。 */
 export function streetLamp(g, size, ctx) {
   cyl(g, 0.12, 0.15, 0.2, '#4b5563', 0, 0, 0, 8);
   cyl(g, 0.05, 0.06, 3.8, '#374151', 0, 0.2, 0, 8);

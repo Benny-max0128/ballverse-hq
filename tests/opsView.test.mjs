@@ -5,11 +5,14 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { daysText, signalLabel } from '../src/data/ops.js';
 import {
+  GAME_DAY_TEXT,
   LEVEL_ORDER,
   STATUS_TEXT,
   boardModel,
   createOpsState,
   doorModel,
+  gameDayModel,
+  msIntoTaipeiDay,
   msUntilNextTaipeiDay,
   opsModel,
   reasonText,
@@ -261,4 +264,48 @@ test('跨日重算：同一天不重算；日期改變才通知，並排程下�
   assert.equal(timers[1].ms, 86400000 - 1000 + 1000);
   assert.equal(state.refresh(), false);
   assert.ok(state.refreshes >= 3);
+});
+
+// ---------- 第 6C 階段：比賽日 ----------
+test('比賽日：台灣今天在 gameDays 裡才有提示；不在裡面不寫「沒有比賽」', () => {
+  const data = demo();
+  assert.deepEqual(data.gameDays, ['2027-01-02']);
+  assert.deepEqual(gameDayModel(data, TODAY), { on: true, today: TODAY, date: '1/2', text: '今天有比賽' });
+  assert.equal(GAME_DAY_TEXT, '今天有比賽');
+  for (const day of ['2027-01-01', '2027-01-03', '2026-01-02']) assert.deepEqual([gameDayModel(data, day).on, gameDayModel(data, day).text], [false, ''], day);
+  const none = { ...data, gameDays: [] };
+  assert.deepEqual([gameDayModel(none, TODAY).on, gameDayModel(none, TODAY).text], [false, '']);
+  assert.equal(opsModel(data, TODAY).gameDay.on, true);
+  assert.equal(opsModel(data, '2027-01-03').gameDay.on, false);
+});
+
+test('比賽日跨日：台灣午夜後換成新的一天（1/1 沒有 → 1/2 有 → 1/3 沒有），UTC 日期不影響', () => {
+  let clock = new Date('2027-01-01T15:59:59.000Z'); // 台灣 1/1 23:59:59
+  const timers = [];
+  const state = createOpsState(demo(), {
+    today: () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(clock),
+    now: () => clock,
+    setTimer: (fn, ms) => timers.push({ fn, ms }),
+    clearTimer: () => {},
+  });
+  const seen = [];
+  state.onChange((model) => seen.push([model.today, model.gameDay.on]));
+  state.start();
+  assert.equal(state.model.gameDay.on, false);
+  clock = new Date('2027-01-01T16:00:01.000Z'); // UTC 還是 1/1，台灣已經 1/2
+  timers.at(-1).fn();
+  clock = new Date('2027-01-02T15:59:00.000Z'); // 台灣 1/2 23:59
+  assert.equal(state.refresh(), false, '整個 1/2 都是比賽日');
+  assert.equal(state.model.gameDay.on, true);
+  clock = new Date('2027-01-02T16:00:01.000Z');
+  timers.at(-1).fn();
+  assert.deepEqual(seen, [['2027-01-02', true], ['2027-01-03', false]]);
+});
+
+test('台灣今天已經過了幾毫秒（和距離午夜互補）', () => {
+  assert.equal(msIntoTaipeiDay(new Date('2026-12-31T16:00:00.000Z')), 0);
+  assert.equal(msIntoTaipeiDay(new Date('2027-01-02T02:01:02.003Z')), ((10 * 60 + 1) * 60 + 2) * 1000 + 3);
+  for (const iso of ['2027-01-02T02:01:02.003Z', '2026-12-31T15:59:59.999Z']) {
+    assert.equal(msIntoTaipeiDay(new Date(iso)) + msUntilNextTaipeiDay(new Date(iso)), 86400000);
+  }
 });

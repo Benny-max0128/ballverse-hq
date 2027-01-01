@@ -1,27 +1,35 @@
 // 第 6B 階段：把營運內容接到 3D 總部：門口燈號牌與卡片、進公司摘要、老闆室白板與今日一件事。
-// 內容與日期在 data/opsView.js（createOpsState）；判斷靠近在 opsWatch.js；介面在 ui/opsUi.js。
+// 第 6C 階段：扭蛋機的記憶小考、數據部比分大螢幕（牆上的畫面和面板用同一份內容）、比賽日的球場燈與白板橫幅。
+// 內容與日期在 data/opsView.js（createOpsState）、data/scoreView.js、data/quizSession.js；判斷靠近在 opsWatch.js；介面在 ui/。
 // 規則：
 // - 按鈕優先權：開著的聊天或面板最優先；旁邊有可以聊天的 NPC 時只顯示聊天鍵（門口卡片與道具按鈕都收起）。
 // - 面板開著：球球停下、輸入清空、搖桿與「看全景」收起；Esc、✕、「關閉」或點面板外面關閉，焦點回到按鈕。
-// - 每格只做幾個比較，不產生物件、不要求重畫；3D 牌子只在日期或資料改變時重畫一次。
+// - 每格只做幾個比較，不產生物件、不要求重畫；3D 牌子只在日期或資料改變時重畫一次，比分牆只在顯示的場次或內容改變時重畫。
 import { createOpsWatch, doorAreas, propAreas } from './opsWatch.js';
 import { createOpsUi, SHORT_LANDSCAPE } from '../ui/opsUi.js';
+import { createQuizUi, QUIZ_TEXT } from '../ui/quizUi.js';
+import { createScoreUi } from '../ui/scoreUi.js';
 import { aimFraction, FOLLOW } from '../scene/followCamera.js';
 
 /** 進公司摘要顯示多久（ms）。 */
 export const SUMMARY_MS = 5000;
 
 /**
- * @param {{ scene: object, state: ReturnType<typeof import('../data/opsView.js').createOpsState>, hud: object,
- *   shell: HTMLElement, play: object, npcs: object, audio?: object, onPanelChange?: () => void, onSummaryChange?: () => void }} options
- *   onSummaryChange：摘要出現或收起（房間名牌要重新避開它）
+ * @param {{ scene: object, state: ReturnType<typeof import('../data/opsView.js').createOpsState>,
+ *   score: ReturnType<typeof import('../data/scoreView.js').createScoreState>,
+ *   quiz: ReturnType<typeof import('../data/quizSession.js').createQuizSession>, scoreTitle: string, hud: object,
+ *   shell: HTMLElement, play: object, npcs: object, audio?: object, reducedMotion?: boolean,
+ *   onPanelChange?: () => void, onSummaryChange?: () => void }} options
+ *   scoreTitle：比分面板的標題（含數據部的名稱，來自資料）；onSummaryChange：摘要出現或收起（房間名牌要重新避開它）
  */
-export function createOpsHub({ scene, state, hud, shell, play, npcs, audio = null, onPanelChange, onSummaryChange }) {
+export function createOpsHub({
+  scene, state, score, quiz, scoreTitle, hud, shell, play, npcs, audio = null, reducedMotion = false, onPanelChange, onSummaryChange,
+}) {
   const watch = createOpsWatch({
     doors: doorAreas(state.model.signals.departments.map((department) => department.deptId)),
     props: propAreas(),
   });
-  let dialog = null; // 'board' | 'today'
+  let dialog = null; // 'board' | 'today' | 'quiz' | 'score'
   let door = null; // 目前顯示卡片的部門 ID
   let prop = null; // 目前顯示按鈕的道具 ID
   let summary = 'pending'; // pending → shown → done（每次載入只顯示一次）
@@ -30,11 +38,28 @@ export function createOpsHub({ scene, state, hud, shell, play, npcs, audio = nul
     doors: 0,
     doorsByDept: {},
     prompts: 0,
-    panels: { board: 0, today: 0 },
+    panels: { board: 0, today: 0, quiz: 0, score: 0 },
     redraws: 0,
+    /** 比分牆重畫幾次（和門口、白板的牌子分開算）。 */
+    wall: 0,
     fits: 0,
     summary: { shownAt: null, hiddenAt: null, reason: null },
   };
+
+  // 記憶小考：內容的高度會變（轉動 → 題目 → 結果），改變時鏡頭讓出的空間跟著重算
+  const quizUi = createQuizUi({
+    session: quiz,
+    sound: (name) => audio?.play(name),
+    reducedMotion,
+    confettiHost: () => (dialog === 'quiz' ? ui.dialog : null),
+    scroller: () => ui.body,
+    onChange: () => {
+      if (dialog !== 'quiz') return;
+      ui.setHeader(quizUi.title);
+      onPanelChange?.();
+    },
+  });
+  const scoreUi = createScoreUi({ onStep: (delta) => score.step(delta) });
 
   const ui = createOpsUi({
     shell,
@@ -43,6 +68,10 @@ export function createOpsHub({ scene, state, hud, shell, play, npcs, audio = nul
     onOpen: (kind) => openPanel(kind),
     onClose: () => closePanel(),
     onSummaryClose: () => hideSummary('close'),
+    panels: {
+      quiz: { content: quizUi.root, actions: [quizUi.again], closeText: QUIZ_TEXT.end },
+      score: { content: scoreUi.root, actions: [scoreUi.nav] },
+    },
   });
 
   /** 矮螢幕（手機橫式）卡片只列一項任務，不蓋到搖桿。 */
@@ -128,10 +157,24 @@ export function createOpsHub({ scene, state, hud, shell, play, npcs, audio = nul
     return x < fitted.right && fitted.left < x + ball.w && y < fitted.bottom && fitted.top < y + ball.h;
   }
 
+  /** 門口燈號牌、白板、立牌與比賽日（白板橫幅、球場燈）：日期或資料改變時一起更新。 */
   function drawBoards(model) {
     scene.opsBoards.draw(model);
+    scene.gameDayLights.set(model.gameDay.on);
     stats.redraws += 1;
     scene.requestRender();
+  }
+
+  /** 數據部的比分牆：顯示的內容真的改變才重畫貼圖。 */
+  function drawWall(view) {
+    if (!scene.scoreWall.draw(view)) return;
+    stats.wall += 1;
+    scene.requestRender();
+  }
+
+  function renderScore(view) {
+    scoreUi.update(view);
+    ui.setHeader(scoreTitle, view.notice);
   }
 
   // 日期或資料改變：3D 牌子重畫一次，開著的卡片與面板一起更新
@@ -144,6 +187,15 @@ export function createOpsHub({ scene, state, hud, shell, play, npcs, audio = nul
     ui.updateDialog(model);
   });
   drawBoards(state.model);
+
+  // 比分：切換場次、時間過了、跨日時，牆上的畫面和開著的面板一起更新（同一份內容）
+  const offScore = score.onChange((view) => {
+    drawWall(view);
+    if (dialog !== 'score') return;
+    renderScore(view);
+    onPanelChange?.();
+  });
+  drawWall(score.view);
 
   function showSummary() {
     if (summary !== 'pending') return;
@@ -196,6 +248,7 @@ export function createOpsHub({ scene, state, hud, shell, play, npcs, audio = nul
   function openPanel(kind) {
     if (dialog || !play.enabled || npcs.chat) return false;
     state.refresh();
+    if (kind === 'score') score.refresh();
     dialog = kind;
     setDoor(null);
     setProp(null);
@@ -203,7 +256,12 @@ export function createOpsHub({ scene, state, hud, shell, play, npcs, audio = nul
     play.setLocked(true);
     hud.root.classList.add('is-panel');
     ui.openDialog(kind, state.model);
-    audio?.play('panelOpen');
+    if (kind === 'score') renderScore(score.view);
+    // 小考一打開就抽題，用扭蛋的聲音；其他面板用開面板的聲音
+    if (kind === 'quiz') {
+      ui.setHeader(quizUi.title);
+      if (!quizUi.start()) audio?.play('panelOpen');
+    } else audio?.play('panelOpen');
     stats.panels[kind] += 1;
     scene.wake();
     onPanelChange?.();
@@ -212,7 +270,9 @@ export function createOpsHub({ scene, state, hud, shell, play, npcs, audio = nul
 
   function closePanel({ focus = true } = {}) {
     if (!dialog) return;
+    const kind = dialog;
     dialog = null;
+    if (kind === 'quiz') quizUi.stop();
     audio?.play('panelClose');
     ui.closeDialog();
     hud.root.classList.remove('is-panel');
@@ -264,6 +324,8 @@ export function createOpsHub({ scene, state, hud, shell, play, npcs, audio = nul
 
   return {
     ui,
+    quizUi,
+    scoreUi,
     watch,
     stats,
     get dialog() {
@@ -310,6 +372,10 @@ export function createOpsHub({ scene, state, hud, shell, play, npcs, audio = nul
       if (r.width < stage.width * 0.7) return { right: Math.max(0, stage.right - r.left), bottom: 0 };
       return { right: 0, bottom: Math.max(0, stage.bottom - r.top) };
     },
+    /** 裝置的「減少動態」設定改變：扭蛋直接出題、彩帶改成徽章。 */
+    setReducedMotion(value) {
+      quizUi.setReducedMotion(value);
+    },
     /** 切到文字版、失去 3D 時：關閉面板、收起卡片與摘要。 */
     reset() {
       closePanel({ focus: false });
@@ -321,7 +387,9 @@ export function createOpsHub({ scene, state, hud, shell, play, npcs, audio = nul
     },
     dispose() {
       clearTimeout(summaryTimer);
+      quizUi.stop();
       offChange();
+      offScore();
       window.removeEventListener('keydown', onKeyDown);
       shell.removeEventListener('pointerdown', onPointerDown, true);
       ui.dispose();

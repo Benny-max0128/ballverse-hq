@@ -551,13 +551,17 @@ export function getDoorSignPlacement(roomId) {
 }
 
 /**
- * 第 6 階段：老闆室可以互動的道具。走進 area（房間座標，球球中心的範圍）就出現按鈕，桌機也可以按空白鍵。
+ * 第 6 階段：可以互動的道具。走進 area（道具所在房間的座標，球球中心的範圍）就出現按鈕，桌機也可以按空白鍵。
  * - board：總覽白板（白板正面朝東，範圍在白板前方）。
  * - today：今日一件事（老闆桌西側；總管站在桌子正前方，範圍刻意放在離總管 2 m 以外，兩個按鈕不會同時出現）。
+ * - quiz：記憶小考（扭蛋機的西側與北側，走得到的兩邊）。
+ * - score：數據部比分大螢幕（螢幕與轉播桌之間，以及轉播桌南側面對螢幕的地方；離數據長也在 2 m 以外）。
  */
 export const OPS_PROPS = [
   { id: 'board', roomId: BOSS_ROOM_ID, itemId: 'boss-whiteboard', area: [0.75, 7.2, 2.4, 10.4] },
   { id: 'today', roomId: BOSS_ROOM_ID, itemId: 'boss-desk', area: [5.8, 2.4, 7.1, 4.4] },
+  { id: 'quiz', roomId: BOSS_ROOM_ID, itemId: 'boss-gacha', area: [8.1, 8.8, 10.6, 11.4] },
+  { id: 'score', roomId: 'data', itemId: 'data-scoreboard', area: [2, 0.4, 5.85, 5.4] },
 ];
 
 /** 招牌在南側矮牆上的位置（建築座標）。 */

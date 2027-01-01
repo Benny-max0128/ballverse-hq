@@ -96,33 +96,6 @@ export function entranceTexture(text) {
   });
 }
 
-/** 數據部大比分螢幕：明確標示為示範畫面。 */
-export function scoreboardTexture() {
-  return makeTexture(1024, 384, (ctx, w, h) => {
-    ctx.fillStyle = '#0b1830';
-    ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#2563eb';
-    ctx.lineWidth = 10;
-    ctx.strokeRect(10, 10, w - 20, h - 20);
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#7dd3fc';
-    ctx.font = `700 54px ${FONT}`;
-    ctx.fillText('主隊', w * 0.2, h * 0.28);
-    ctx.fillText('客隊', w * 0.8, h * 0.28);
-    ctx.fillStyle = '#fbbf24';
-    ctx.font = `800 150px ${FONT}`;
-    ctx.fillText('--', w * 0.2, h * 0.6);
-    ctx.fillText('--', w * 0.8, h * 0.6);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = `800 86px ${FONT}`;
-    ctx.fillText('示範畫面', w / 2, h * 0.45);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = `600 36px ${FONT}`;
-    ctx.fillText('正式比分第 6 階段接入', w / 2, h * 0.78);
-  });
-}
-
 /** 一般螢幕畫面，只畫抽象介面，不放任何數字。 */
 export function screenTexture(kind) {
   return makeTexture(256, 160, (ctx, w, h) => {

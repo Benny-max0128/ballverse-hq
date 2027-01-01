@@ -2,12 +2,16 @@
 // 第 3 階段加入球球的操作（play.js）與遊戲介面（hud.js）：總覽時顯示名牌，跟隨球球時收起名牌。
 // 第 4 階段加入九位 NPC 與聊天（npcs.js）：首次畫面出現後才分批建立；名牌避開 NPC。
 // 第 6B 階段加入營運畫面（opsHub.js）：門口燈號、進公司摘要、老闆室白板與今日一件事；文字版同步顯示。
+// 第 6C 階段加入記憶小考、比分大螢幕與比賽日；文字版也能看場次、作答（統計是同一份）。
 import { createAudio } from '../audio/engine.js';
+import { safeStorage } from '../audio/settings.js';
 import { createNpcs } from '../interaction/npcs.js';
 import { createOpsHub } from '../interaction/opsHub.js';
 import { createPlay } from '../interaction/play.js';
 import { createScene } from '../scene/createScene.js';
 import { createOpsState } from '../data/opsView.js';
+import { createQuizSession } from '../data/quizSession.js';
+import { createScoreState } from '../data/scoreView.js';
 import { ROOMS } from '../scene/layout.js';
 import { getRoomSignContent } from '../scene/signContent.js';
 import { renderCompany } from './renderCompany.js';
@@ -15,8 +19,12 @@ import { preferredLabelModes } from './labelLayout.js';
 import { createAudioControl } from './audioControl.js';
 import { createHud } from './hud.js';
 import { createOpsText } from './opsText.js';
+import { createQuizText } from './quizUi.js';
 import { createRoomLabels } from './roomLabels.js';
+import { createScoreText } from './scoreUi.js';
 
+/** 比分大螢幕所在的部門（部門 ID 固定；名稱來自 company.json）。 */
+const SCORE_ROOM = 'data';
 const UNAVAILABLE = '這個裝置或瀏覽器無法顯示 3D 畫面，已改用文字版。';
 const CONTEXT_LOST = '3D 畫面暫時中斷，已改用文字版。重新整理頁面可再試一次。';
 
@@ -83,12 +91,27 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
   // 今日營運（燈號、今日一件事、總覽白板）：放在公司介紹下面；台灣跨日、回到前景、打開文字版時重算
   const opsState = createOpsState(data);
   const opsText = createOpsText();
-  textBody.querySelector('.company')?.after(opsText.root);
+  // 比分大螢幕與記憶小考：3D 面板和文字版共用同一份場次狀態與同一份作答統計
+  const scoreState = createScoreState(data);
+  const scoreTitle = `${data.departments.find((department) => department.id === SCORE_ROOM)?.name ?? ''}大螢幕`;
+  const scoreText = createScoreText({ title: scoreTitle });
+  const quizSession = createQuizSession(data, { storage: safeStorage() });
+  const quizText = createQuizText({ session: quizSession });
+  textBody.querySelector('.company')?.after(opsText.root, scoreText.root, quizText.root);
   opsText.render(opsState.model);
-  opsState.onChange((model) => opsText.render(model));
+  opsState.onChange((model) => {
+    opsText.render(model);
+    // 跨日：場次的日期文字（跨年要寫年份）與下一場也跟著換
+    scoreState.refresh();
+  });
+  scoreText.render(scoreState.view);
+  scoreState.onChange((view) => scoreText.render(view));
   opsState.start();
+  scoreState.start();
   const refreshOps = () => {
-    if (!document.hidden) opsState.refresh();
+    if (document.hidden) return;
+    opsState.refresh();
+    scoreState.refresh();
   };
   document.addEventListener('visibilitychange', refreshOps);
   window.addEventListener('focus', refreshOps);
@@ -109,6 +132,7 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
   let ops = null;
 
   function showText(message = '', canReturn = true) {
+    const opening = textView.hidden;
     ops?.reset();
     npcs?.reset();
     play?.setEnabled(false);
@@ -120,11 +144,15 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
     notice.textContent = message;
     opsState.refresh();
     opsText.render(opsState.model);
+    scoreState.refresh();
+    scoreText.render(scoreState.view);
+    if (opening) quizText.show();
     textView.scrollTop = 0;
     (canReturn ? back : textView).focus?.();
   }
 
   function showScene() {
+    quizText.hide();
     textView.hidden = true;
     shell.classList.remove('is-text');
     play?.setEnabled(true);
@@ -175,7 +203,8 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
   npcs = createNpcs({ scene, data, hud, shell, reducedMotion: reduceQuery.matches, audio, onPanelChange: () => scheduleLayout() });
   play.attachNpcs(npcs);
   ops = createOpsHub({
-    scene, state: opsState, hud, shell, play, npcs, audio,
+    scene, state: opsState, score: scoreState, quiz: quizSession, scoreTitle, hud, shell, play, npcs, audio,
+    reducedMotion: reduceQuery.matches,
     onPanelChange: () => scheduleLayout(),
     onSummaryChange: () => scheduleLayout(),
   });
@@ -184,6 +213,7 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
   reduceQuery.addEventListener?.('change', () => {
     play.setReducedMotion(reduceQuery.matches);
     npcs.setReducedMotion(reduceQuery.matches);
+    ops.setReducedMotion(reduceQuery.matches);
   });
 
   const rectOf = (node) => {
@@ -287,6 +317,10 @@ export async function mountHeadquarters(root, data, { debug = false, timings = {
       ops,
       opsState,
       opsText,
+      scoreState,
+      scoreText,
+      quizSession,
+      quizText,
     };
   }
   return { mode: '3d', scene, play, npcs, ops };

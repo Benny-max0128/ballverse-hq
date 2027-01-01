@@ -8,7 +8,9 @@ import { buildItem } from './furniture.js';
 import { bakeStatic } from './kit.js';
 import { BUILDING, COURT, OUTDOOR, ROOMS, getPlacedItems, getRoom } from './layout.js';
 import { addLights } from './lighting.js';
+import { createGameDayLights } from './gameDay.js';
 import { createOpsBoards } from './opsBoards.js';
+import { createScoreWall } from './scoreWall.js';
 import { buildSigns } from './signs.js';
 import { getRoomSignContent } from './signContent.js';
 import { COLORS } from './theme.js';
@@ -78,6 +80,10 @@ export async function createScene({ container, data, onContextLost, onRender }) 
     return screens.get(kind);
   };
 
+  // 第 6C 階段：數據部大螢幕的貼圖（內容由 opsHub 依目前選的場次重畫）
+  const scoreWall = createScoreWall();
+  scoreWall.draw(null);
+
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COLORS.background);
   const world = new THREE.Group();
@@ -85,7 +91,7 @@ export async function createScene({ container, data, onContextLost, onRender }) 
 
   const mainPropBoxes = new Map();
   for (const item of getPlacedItems()) {
-    const object = buildItem(item, { color: item.roomId ? colorOf(item.roomId) : '#8a5a3a', screen });
+    const object = buildItem(item, { color: item.roomId ? colorOf(item.roomId) : '#8a5a3a', screen, scoreboard: scoreWall.texture });
     world.add(object);
     const room = item.roomId ? getRoom(item.roomId) : null;
     if ((room && room.mainProp === item.id) || item.id === 'court-hoop') {
@@ -101,6 +107,9 @@ export async function createScene({ container, data, onContextLost, onRender }) 
   const baked = bakeStatic(world);
   baked.name = 'static-scene';
   scene.add(baked);
+  // 第 6C 階段：比賽日才顯示的球場燈與白板橫幅（要能開關，不合併進靜態場景；平常不繪製）
+  const gameDayLights = createGameDayLights();
+  scene.add(gameDayLights.mesh, opsBoards.banner);
   // 陰影範圍涵蓋建築、球場與整個草地底座
   const center = new THREE.Vector3(BUILDING.width / 2, 0, (COURT.z2 - 7) / 2 + 2.5);
   const smallScreen = Math.min(window.screen?.width ?? 1024, window.screen?.height ?? 1024) < 600;
@@ -341,6 +350,9 @@ export async function createScene({ container, data, onContextLost, onRender }) 
     rig,
     /** 第 6B 階段的 3D 牌子（opsBoards.draw 後呼叫 requestRender）。 */
     opsBoards,
+    /** 第 6C 階段：數據部大螢幕貼圖與比賽日的球場燈（改變後呼叫 requestRender）。 */
+    scoreWall,
+    gameDayLights,
     viewport,
     pick,
     pickRay,
@@ -408,6 +420,8 @@ export async function createScene({ container, data, onContextLost, onRender }) 
       });
       disposeTextures();
       opsBoards.dispose();
+      scoreWall.dispose();
+      gameDayLights.dispose();
       renderer.dispose();
       canvas.remove();
     },
