@@ -1,6 +1,7 @@
 // 第 6C 階段：比賽日的球場燈。今天（台灣日期）在 gameDays 裡時，兩盞場邊路燈亮起：
 // 不受光的發亮燈面、燈頭旁的光暈，加上地面與光束的貼片。全部是發光材質，不增加任何真實光源，也不影響陰影。
-// 兩盞燈合成一個網格、共用一張小貼圖，亮燈時只多一次繪製；不是比賽日時 visible 為 false，和原本完全一樣。
+// 兩盞燈合成一個網格、共用一張小貼圖；材質是半透明雙面，Three.js 會分正反面各畫一次，所以亮燈時多兩次繪製呼叫。
+// 不是比賽日時 visible 為 false，和原本完全一樣。
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { VIEW_DIRECTION } from './camera.js';
