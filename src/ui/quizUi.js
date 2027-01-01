@@ -102,12 +102,13 @@ export function createQuizUi({
     optionNodes = (current?.options ?? []).map((text, index) => {
       const button = el('button', 'quiz-option');
       button.type = 'button';
-      const main = el('span', 'quiz-option-main');
-      const mark = el('span', 'quiz-option-mark');
+      // 前面先放 A、B、C，作答後在同一個位置換成 ✓／✗，選項文字不會移動
+      const mark = el('span', 'quiz-option-mark', index < 26 ? String.fromCharCode(65 + index) : '');
       mark.setAttribute('aria-hidden', 'true');
-      main.append(mark, el('span', 'quiz-option-text', text));
+      const main = el('span', 'quiz-option-main');
       const note = el('span', 'quiz-option-note');
-      button.append(main, note);
+      main.append(el('span', 'quiz-option-text', text), note);
+      button.append(mark, main);
       button.addEventListener('click', () => answer(index));
       return { button, mark, note };
     });
@@ -120,7 +121,7 @@ export function createQuizUi({
       button.disabled = true;
       const state = index === result.answer ? 'right' : index === result.choice ? 'wrong' : 'other';
       button.dataset.state = state;
-      mark.textContent = state === 'right' ? '✓' : state === 'wrong' ? '✗' : '';
+      if (state !== 'other') mark.textContent = state === 'right' ? '✓' : '✗';
       note.textContent = state === 'right' ? QUIZ_TEXT.rightNote : state === 'wrong' ? QUIZ_TEXT.wrongNote : '';
     });
   }
