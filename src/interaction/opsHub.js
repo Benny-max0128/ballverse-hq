@@ -5,7 +5,7 @@
 // - 面板開著：球球停下、輸入清空、搖桿與「看全景」收起；Esc、✕、「關閉」或點面板外面關閉，焦點回到按鈕。
 // - 每格只做幾個比較，不產生物件、不要求重畫；3D 牌子只在日期或資料改變時重畫一次。
 import { createOpsWatch, doorAreas, propAreas } from './opsWatch.js';
-import { createOpsUi } from '../ui/opsUi.js';
+import { createOpsUi, SHORT_LANDSCAPE } from '../ui/opsUi.js';
 import { aimFraction, FOLLOW } from '../scene/followCamera.js';
 
 /** 進公司摘要顯示多久（ms）。 */
@@ -68,16 +68,33 @@ export function createOpsHub({ scene, state, hud, shell, play, npcs, audio = nul
     };
   }
 
-  // 搖桿上緣（手指按著時搖桿會移到手指下，所以用沒按著時量到的位置）
-  let joystickTop = null;
-  function floorY() {
+  // 搖桿的位置（手指按著時搖桿會移到手指下，所以用沒按著時量到的位置）
+  let joystickBox = null;
+  function joystickRect() {
     const base = hud.joystick?.base;
     if (!hud.touch || !base) return null;
     if (!base.classList.contains('is-active')) {
       const r = base.getBoundingClientRect();
-      if (r.height) joystickTop = r.top;
+      if (r.height) joystickBox = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
     }
-    return joystickTop;
+    return joystickBox;
+  }
+
+  /** 搖桿上緣：卡片下緣不能超過這裡（沒有搖桿為 null）。 */
+  function floorY() {
+    return joystickRect()?.top ?? null;
+  }
+
+  /**
+   * 手機橫式（矮）卡片的第二個位置（client px）：球球範圍下方，左邊到搖桿右緣、右邊到「看全景」左緣，下緣對齊「看全景」。
+   * 搖桿與「看全景」本身就依 safe area 擺放，所以量到的範圍已經避開瀏海與主畫面指示條。其他畫面（直式、桌面、平板）為 null。
+   */
+  function dockBox(zone) {
+    const joy = joystickRect();
+    if (!zone || !joy || !matchMedia(SHORT_LANDSCAPE).matches) return null;
+    const view = hud.toggle?.getBoundingClientRect();
+    if (!view || !view.width) return null;
+    return { x1: joy.right, x2: view.left, y1: zone.y2, y2: view.bottom };
   }
 
   // 卡片位置依畫面大小與縮放決定：兩者改變時才重新排；球球走動時每 8 格檢查一次有沒有碰到卡片（平常只比較幾個數字）
@@ -90,7 +107,8 @@ export function createOpsHub({ scene, state, hud, shell, play, npcs, audio = nul
     fitted.width = vp.width;
     fitted.height = vp.height;
     fitted.scale = scale;
-    ui.fitDoor(ballZone(), floorY());
+    const zone = ballZone();
+    ui.fitDoor(zone, floorY(), dockBox(zone));
     const card = ui.doorRect;
     const box = scene.canvas.getBoundingClientRect();
     fitted.left = card ? card.left : 0;

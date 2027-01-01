@@ -22,8 +22,37 @@ export const OPS_TEXT = {
   restAll: (count) => `${count} 項未完成任務列在老闆室白板`,
 };
 
-/** 門口卡片讓開球球時：卡片和球球之間至少留多少（CSS px）、最窄與最矮到多少（再小就不縮，寧可少列任務）。 */
-const FIT = { gap: 8, minWidth: 192, minHeight: 72 };
+/**
+ * 門口卡片讓開球球時：卡片和球球之間至少留多少（CSS px）、最窄與最矮到多少（再小就不縮，寧可少列任務）。
+ * dockGap：放在球球下方時，卡片上緣和球球範圍之間留的距離（球球範圍已經含鏡頭不動區，球球平常離這條線還有一段距離）。
+ */
+const FIT = { gap: 8, dockGap: 4, minWidth: 192, minHeight: 72 };
+/** 手機橫式（矮）：和 main.css 裡門口卡片任務只列一行的條件相同。 */
+export const SHORT_LANDSCAPE = '(orientation: landscape) and (max-height: 500px)';
+/** 手機橫式（矮）的左上角至少要能放幾行字才留在左上角：窄卡片裡部門那一行和原因那一行都可能折成兩行。 */
+const TOP_LINES = 4;
+
+/**
+ * 手機橫式（矮）的門口卡片放哪裡（純函式）：'top' 左上角（原本的位置）或 'dock' 球球下方、搖桿與「看全景」之間。
+ * - 左上角夠高（放得下 TOP_LINES 行）→ 左上角，和修正前完全一樣（不再和下方比較，例如 844×390、932×430）。
+ * - 左上角太矮時，完整放得下的那邊優先；兩邊都放得下時，選列得比較完整的那邊（先看部門名稱有沒有被「…」截斷，再看列了幾項任務，
+ *   最後看有沒有「其餘 N 項」），一樣就放下方（同一個畫面大小，每個門口的卡片位置一致）。
+ * - 兩邊都放不下時放下方（下方的範圍本來就避開了球球、搖桿與「看全景」，頂多少列內容，不會蓋到操作）。
+ * @param {{ top: DoorFit, dock: DoorFit | null, roomy: boolean }} fit roomy：左上角的高度放得下 TOP_LINES 行
+ * @typedef {{ ok: boolean, nameFull: boolean, tasks: number, more: boolean }} DoorFit
+ *   ok：完整放得下（沒有被切掉、沒有橫向溢出、沒有超出該位置）；nameFull：部門名稱沒有被截斷；tasks：列了幾項任務；more：有「其餘 N 項」
+ * @returns {'top' | 'dock'}
+ */
+export function pickDoorSpot({ top, dock, roomy }) {
+  if (!dock || roomy) return 'top';
+  if (top.ok !== dock.ok) return dock.ok ? 'dock' : 'top';
+  if (!dock.ok) return 'dock';
+  const shown = (f) => [f.nameFull ? 1 : 0, f.tasks, f.more ? 1 : 0];
+  const a = shown(dock);
+  const b = shown(top);
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return a[i] > b[i] ? 'dock' : 'top';
+  return 'dock';
+}
 /** 面板內容的鍵盤捲動：方向鍵一次捲動的距離（px）；PageUp／PageDown 捲一頁少這個距離。 */
 const KEY_SCROLL = { line: 40 };
 
@@ -127,6 +156,95 @@ export function createOpsUi({ shell, hudRoot, touch, onOpen, onClose, onSummaryC
     }
     door.replaceChildren(...nodes);
     door.setAttribute('aria-label', `${model.deptName}：${model.headline}`);
+  }
+
+  /** 門口卡片回到沒有縮的樣子（位置交給 CSS）。 */
+  function resetDoor() {
+    door.style.maxHeight = '';
+    door.style.width = '';
+    door.style.left = '';
+    door.style.bottom = '';
+    door.classList.remove('is-compact', 'is-docked');
+    renderDoor(doorMax, true);
+  }
+
+  /**
+   * 放不下時依序縮（順序見 fitDoor 的說明），第一個放得下的就用。
+   * nameFirst（球球下方的位置）：先拿掉最後一項任務，再把部門名稱縮成一行——手機橫式下方很矮，部門名稱比多列一項任務重要。
+   */
+  function shrinkDoor(nameFirst = false) {
+    const fits = () => door.scrollHeight <= door.clientHeight + 1;
+    if (fits()) return;
+    const one = Math.min(1, doorMax);
+    /** @type {[number, boolean, boolean][]} [任務數, 其餘 N 項, 名稱縮成一行] */
+    const steps = [];
+    for (let n = doorMax - 1; n >= 1; n -= 1) steps.push([n, true, false]);
+    steps.push([one, false, false]);
+    if (nameFirst && one > 0) steps.push([0, false, false]);
+    steps.push([one, true, true], [one, false, true], [0, false, true]);
+    for (const [n, withMore, compact] of steps) {
+      door.classList.toggle('is-compact', compact);
+      renderDoor(n, withMore);
+      if (fits()) return;
+    }
+  }
+
+  /**
+   * 卡片的畫面位置（client px），扣掉進場動畫的位移：卡片剛出現的 0.2 秒內有 translateY（見 main.css 的 ops-in），
+   * getBoundingClientRect 會把位移算進去、差到 4 px；這裡量動畫結束後的位置（進場動畫只有平移）。
+   * 只用在手機橫式（矮）選位置；原本的位置（placeDoorTop）照舊，不影響直式、桌面與左上角夠高的橫式。
+   */
+  function settledDoorRect() {
+    const r = door.getBoundingClientRect();
+    const t = getComputedStyle(door).transform;
+    if (!t || t === 'none') return r;
+    const m = new DOMMatrixReadOnly(t);
+    return new DOMRect(r.x - m.m41, r.y - m.m42, r.width, r.height);
+  }
+
+  /** 卡片縮好之後的樣子：完整放進 box（client px）了沒有、部門名稱有沒有被截斷、列了幾項任務、有沒有「其餘 N 項」。 */
+  function doorFit(box) {
+    const r = settledDoorRect();
+    const name = door.querySelector('.ops-door-name');
+    return {
+      ok: door.scrollHeight <= door.clientHeight + 1 && door.scrollWidth <= door.clientWidth + 1
+        && r.left >= box.x1 - 1 && r.right <= box.x2 + 1 && r.top >= box.y1 - 1 && r.bottom <= box.y2 + 1,
+      nameFull: !name || name.scrollWidth <= name.clientWidth + 1,
+      tasks: door.querySelectorAll('.ops-door-task').length,
+      more: Boolean(door.querySelector('.ops-door-more')),
+    };
+  }
+
+  /** 原本的位置：直式在搖桿上方（球球下面），橫式在左上角（見 fitDoor）。 */
+  function placeDoorTop(avoid, floor) {
+    const r = door.getBoundingClientRect();
+    if (matchMedia('(orientation: landscape)').matches) {
+      if (avoid && r.right > avoid.x1 - FIT.gap && r.top < avoid.y2 && r.bottom > avoid.y1) {
+        door.style.width = `${Math.max(FIT.minWidth, Math.floor(avoid.x1 - FIT.gap - r.left))}px`;
+      }
+      if (floor !== null) door.style.maxHeight = `${Math.max(FIT.minHeight, Math.floor(floor - FIT.gap - r.top))}px`;
+    } else if (avoid && r.top < avoid.y2 + FIT.gap && r.left < avoid.x2 && r.right > avoid.x1) {
+      door.style.maxHeight = `${Math.max(FIT.minHeight, Math.floor(r.bottom - avoid.y2 - FIT.gap))}px`;
+    }
+    shrinkDoor();
+  }
+
+  /**
+   * 手機橫式（矮）的另一個位置：球球範圍下方、搖桿右邊到「看全景」左邊，下緣和「看全景」對齊；卡片在這一段置中、往上長。
+   * dock 為量到的範圍（client px，safe area 已經算在搖桿與「看全景」的位置裡）。
+   */
+  function placeDoorDock(dock) {
+    door.classList.add('is-docked');
+    const x1 = dock.x1 + FIT.gap;
+    const x2 = dock.x2 - FIT.gap;
+    const frame = (door.offsetParent ?? hudRoot).getBoundingClientRect();
+    const widest = parseFloat(getComputedStyle(door).maxWidth) || Infinity;
+    const width = Math.max(0, Math.min(Math.floor(x2 - x1), widest));
+    door.style.width = `${width}px`;
+    door.style.left = `${Math.round(x1 + (x2 - x1 - width) / 2 - frame.left)}px`;
+    door.style.bottom = `${Math.round(frame.bottom - dock.y2)}px`;
+    door.style.maxHeight = `${Math.max(0, Math.floor(dock.y2 - dock.y1 - FIT.dockGap))}px`;
+    shrinkDoor(true);
   }
 
   // 摘要與門口卡片放在遊戲介面裡、提示訊息之前：提示訊息（進門、走不到）永遠疊在上面
@@ -278,40 +396,48 @@ export function createOpsUi({ shell, hudRoot, touch, onOpen, onClose, onSummaryC
     /**
      * 讓門口卡片不蓋到球球：直式卡片在搖桿上方（球球下面），頂端不超過球球範圍的下緣；
      * 橫式卡片在左上角，寬度不超過球球範圍的左緣、下緣不超過搖桿。
+     * 手機橫式（矮）另有第二個位置 dock（球球範圍下方、搖桿與「看全景」之間）：左上角太矮（放不下 TOP_LINES 行）時，
+     * 兩邊都試，用 pickDoorSpot 選放得比較完整的那邊（直式、桌面與左上角夠高的橫式都不會用到，和原本一樣）；
+     * 放在下方時先拿掉最後一項任務、再縮部門名稱（部門名稱完整優先）。
      * 放不下時依序試，第一個放得下的就用：任務少列到剩一項（數量照實寫在「其餘 N 項」）→ 拿掉「其餘 N 項」（部門名稱完整優先）
      * → 部門名稱縮成一行（過長以「…」結尾）、和燈號排同一行，並放回「其餘 N 項」→ 再拿掉「其餘 N 項」→ 拿掉最後一項任務；
      * 部門、燈號、天數、原因一定留著（完整部門名稱在螢幕閱讀器標籤、3D 門牌、白板與文字版）。
      * @param {{ x1: number, y1: number, x2: number, y2: number } | null} avoid 球球可能出現的畫面範圍（client px）
      * @param {number | null} floor 卡片下緣不能超過的位置（搖桿上緣；沒有搖桿為 null）
+     * @param {{ x1: number, y1: number, x2: number, y2: number } | null} dock 手機橫式（矮）的第二個位置（client px；
+     *   x1＝搖桿右緣、x2＝「看全景」左緣、y1＝球球範圍下緣、y2＝「看全景」下緣）；其他畫面為 null
      */
-    fitDoor(avoid, floor = null) {
+    fitDoor(avoid, floor = null, dock = null) {
       if (door.hidden || !doorModel) return;
-      door.style.maxHeight = '';
-      door.style.width = '';
-      door.classList.remove('is-compact');
-      renderDoor(doorMax, true);
+      resetDoor();
       if (!avoid && floor === null) return;
-      const r = door.getBoundingClientRect();
-      if (matchMedia('(orientation: landscape)').matches) {
-        if (avoid && r.right > avoid.x1 - FIT.gap && r.top < avoid.y2 && r.bottom > avoid.y1) {
-          door.style.width = `${Math.max(FIT.minWidth, Math.floor(avoid.x1 - FIT.gap - r.left))}px`;
-        }
-        if (floor !== null) door.style.maxHeight = `${Math.max(FIT.minHeight, Math.floor(floor - FIT.gap - r.top))}px`;
-      } else if (avoid && r.top < avoid.y2 + FIT.gap && r.left < avoid.x2 && r.right > avoid.x1) {
-        door.style.maxHeight = `${Math.max(FIT.minHeight, Math.floor(r.bottom - avoid.y2 - FIT.gap))}px`;
-      }
-      const fits = () => door.scrollHeight <= door.clientHeight + 1;
-      if (fits()) return;
-      const one = Math.min(1, doorMax);
-      /** @type {[number, boolean, boolean][]} [任務數, 其餘 N 項, 名稱縮成一行] */
-      const steps = [];
-      for (let n = doorMax - 1; n >= 1; n -= 1) steps.push([n, true, false]);
-      steps.push([one, false, false], [one, true, true], [one, false, true], [0, false, true]);
-      for (const [n, withMore, compact] of steps) {
-        door.classList.toggle('is-compact', compact);
-        renderDoor(n, withMore);
-        if (fits()) return;
-      }
+      placeDoorTop(avoid, floor);
+      if (!dock) return;
+      const r = settledDoorRect();
+      const cs = getComputedStyle(door);
+      const line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.4;
+      const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+      const gap = parseFloat(cs.rowGap) || 0;
+      const room = Math.min(parseFloat(cs.maxHeight) || Infinity, floor === null ? Infinity : floor - FIT.gap - r.top);
+      const roomy = room + 1 >= pad + TOP_LINES * line + (TOP_LINES - 1) * gap;
+      if (roomy) return;
+      const top = doorFit({
+        x1: 0,
+        y1: 0,
+        x2: avoid && r.top < avoid.y2 && r.bottom > avoid.y1 ? avoid.x1 - FIT.gap : innerWidth,
+        y2: floor === null ? innerHeight : floor - FIT.gap,
+      });
+      resetDoor();
+      placeDoorDock(dock);
+      const low = doorFit({ x1: dock.x1 + FIT.gap, y1: dock.y1 + FIT.dockGap, x2: dock.x2 - FIT.gap, y2: dock.y2 });
+      if (pickDoorSpot({ top, dock: low, roomy }) === 'dock') return;
+      resetDoor();
+      placeDoorTop(avoid, floor);
+    },
+    /** 門口卡片目前放在哪裡：'top'（原本的位置）或 'dock'（手機橫式的球球下方）；隱藏時為 null。 */
+    get doorSpot() {
+      if (door.hidden) return null;
+      return door.classList.contains('is-docked') ? 'dock' : 'top';
     },
     hideDoor() {
       door.hidden = true;
