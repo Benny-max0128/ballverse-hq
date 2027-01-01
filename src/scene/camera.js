@@ -53,6 +53,19 @@ export function frameBoxes(camera, viewport, insets, boxes) {
   return scale;
 }
 
+const SIDES = ['top', 'right', 'bottom', 'left'];
+
+/**
+ * 兩次排版的畫面是否完全相同：畫面大小、繪圖倍率、總覽留白（insets）與跟隨留白（followInsets）四邊都一樣。
+ * 相同時鏡頭入鏡結果不會變（frameBoxes 每次從頭算），不需要重設畫布或重畫。
+ * @param {{ width: number, height: number, pixelRatio: number, insets: object, followInsets: object }} a
+ * @param {{ width: number, height: number, pixelRatio: number, insets: object, followInsets: object }} b
+ */
+export function sameFrame(a, b) {
+  return a.width === b.width && a.height === b.height && a.pixelRatio === b.pixelRatio
+    && SIDES.every((side) => a.insets[side] === b.insets[side] && a.followInsets[side] === b.followInsets[side]);
+}
+
 const projected = new THREE.Vector3();
 
 /** 世界座標 → 畫面 CSS 像素。 */

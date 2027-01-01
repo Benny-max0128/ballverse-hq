@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { createCameraRig } from './followCamera.js';
 import { buildBuilding } from './building.js';
-import { boxToScreenRect, createCamera, frameBoxes, toScreen } from './camera.js';
+import { boxToScreenRect, createCamera, frameBoxes, sameFrame, toScreen } from './camera.js';
 import { buildItem } from './furniture.js';
 import { bakeStatic } from './kit.js';
 import { BUILDING, COURT, OUTDOOR, ROOMS, getPlacedItems, getRoom } from './layout.js';
@@ -249,22 +249,37 @@ export async function createScene({ container, data, onContextLost, onRender }) 
     return buildingOnly;
   }
 
+  let viewScale = 1;
   /** 第 2 階段的總覽入鏡；跟隨模式時換算後交給鏡頭控制，再套回跟隨畫面。 */
   function updateView() {
     const scale = frameView();
     rig.setViewport(viewport.width, viewport.height, followInsets);
     rig.setOverviewFromCamera(camera);
     if (rig.blend > 0) rig.refresh(followTarget);
+    viewScale = scale;
     return scale;
   }
 
   let followInsets = insets;
+  let sized = false;
   function resize(width, height, nextInsets = insets, nextFollowInsets = nextInsets) {
-    viewport.width = Math.max(1, Math.round(width));
-    viewport.height = Math.max(1, Math.round(height));
+    const next = {
+      width: Math.max(1, Math.round(width)),
+      height: Math.max(1, Math.round(height)),
+      pixelRatio: pixelRatio(),
+      insets: nextInsets,
+      followInsets: nextFollowInsets,
+    };
+    // 畫面大小、繪圖倍率和留白都沒變（例如進公司摘要收起後只是重排名牌）：鏡頭入鏡和畫面都跟現在一樣，
+    // 不重設畫布、不重畫。畫布只在真的有變時才重設，重設後一定重畫。
+    const current = { width: viewport.width, height: viewport.height, pixelRatio: renderer.getPixelRatio(), insets, followInsets };
+    if (sized && sameFrame(current, next)) return viewScale;
+    sized = true;
+    viewport.width = next.width;
+    viewport.height = next.height;
     insets = nextInsets;
     followInsets = nextFollowInsets;
-    renderer.setPixelRatio(pixelRatio());
+    renderer.setPixelRatio(next.pixelRatio);
     renderer.setSize(viewport.width, viewport.height, false);
     const scale = updateView();
     renderer.shadowMap.needsUpdate = stats.renders === 0 || renderer.shadowMap.needsUpdate;
